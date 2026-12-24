@@ -183,4 +183,13 @@ class EngineTests(unittest.TestCase):
         b=chess.Board('6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1');before=b.fen()
         s=Search('five-elements',max_depth=8,nodes=25);r=s.run(b)
         self.assertLessEqual(r.nodes,25);self.assertGreater(s.qnodes,0);self.assertIn(r.move,b.legal_moves);self.assertEqual(b.fen(),before)
+    def test_early_queen_excursion_costs_development(self):
+        b=chess.Board();b.push_san('e4');b.push_san('e6');b.push_san('d4')
+        a=development_count(b,chess.BLACK);b.push_san('Qh4')
+        self.assertEqual(development_count(b,chess.BLACK),a-8)
+        self.assertLess(relative_terms(b,chess.BLACK)['time'],0)
+    def test_no_queen_penalty_when_minors_deployed(self):
+        b=chess.Board('4k3/8/8/8/8/2N2N2/3QBB2/4K3 w - - 0 1')
+        a=development_count(b,chess.WHITE);b.remove_piece_at(chess.D2);b.set_piece_at(chess.D1,chess.Piece(chess.QUEEN,chess.WHITE))
+        self.assertEqual(development_count(b,chess.WHITE),a)
 if __name__=='__main__': unittest.main()

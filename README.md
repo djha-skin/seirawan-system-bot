@@ -2,7 +2,7 @@
 
 An unofficial hobby project inspired by GM Yasser Seirawan's *Play Winning Chess* (1990), with IM Jeremy Silman's contributions to the book. [Book preview and historical credit](https://www.newinchess.com/media/wysiwyg/product_pdf/82148.pdf). Not endorsed by either author or publisher. [Lichess BOT account](https://lichess.org/@/Seirawan-System-Bot).
 
-The question: how much playing strength do four understandable chess principles add to plain material evaluation? Both modes use the same iterative-deepening minimax (negamax), alpha-beta pruning, basic capture ordering and node/time limits. No NNUE, opening book or tablebase. Beginning with v0.3.0, bounded quiescence search is enabled by default. The original releases did not use quiescence. The engine uses the chess library for legal move generation.
+The question: how much playing strength do four understandable chess principles add to plain material evaluation? Both modes use the same iterative-deepening minimax (negamax), alpha-beta pruning, basic capture ordering and node/time limits. No NNUE, opening book or tablebase. Beginning with v0.3.0, bounded quiescence search is enabled by default. The original releases did not use quiescence. The Python reference uses python-chess for legal move generation; the Rust production engine uses the pinned MIT-licensed cozy-chess 0.3.4 crate.
 
 The **material** mode counts pieces. The **four-elements** mode adds phase-scaled development and castling as time proxies, influence in the opponent's half as space, and simple pawn islands, doubled and isolated pawns, connected pawns and passed pawn bonuses. These numerical weights are our own initial implementation, not values asserted by the book. Inspect `terms(board,color)` to understand any score. All weights are in centipawns.
 
@@ -69,3 +69,28 @@ The UCI regression at depth one on `6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1` correct
 
 
 Five-position 5-second quiescence A/B benchmark (same five-element scoring, same check ordering) reduced the median completed nominal depth from 4 to 3. On the sample from the completed first v0.2.0 Lichess game, move 13 changed from Bxh4 to Bxf6 and move 14 from Nxd5 to Bxf6; move 15 stayed Bxf6. This is evidence of different tactical choices, not proof of better play in the full game. The depth-one queen/pawn-recapture regression is a direct test of the intended horizon fix. Playing strength still needs a separate rated sample.
+
+
+## v0.4.0: native Rust engine
+
+The default Rust UCI binary uses the same five-element evaluation, check-first alpha-beta move ordering, bounded quiescence, repetition/draw logic, and clock allocation as the Python reference. The small approved time-term correction subtracts two development units per surviving minor piece still on its home rank when the queen has ventured off her home rank. The phase taper remains unchanged; once the minors are deployed there is no penalty. This implements Seirawan’s advice to develop the supporting army before the queen (see his published Chapter 4 sample), rather than introducing a new positional principle. In the opening `1.e4 e6 2.d4`, the corrected Python reference chose `Nf6` instead of the premature `Qh4`.
+
+Build and run the UCI engine:
+
+```sh
+cargo build --release --locked
+cargo test --locked
+./target/release/seirawan-system
+```
+
+The Rust engine defaults to `EvalMode=five-elements`, `Quiescence=true`, and a maximum of 12 normal plies (option range 1–24). It retains the same clock policy and supports the same game-specific Lichess options. For the bridge, set `engine.dir` to the compiled binary's directory, `engine.name` to `seirawan-system`, leave `engine.interpreter` unset, and set the UCI options `EvalMode: five-elements`, `MaxDepth: 12`, `Quiescence: true`, and `MaxTimeMs: 60000`. Install the same `game_specific_options()` shim to pass exact initial clock and increment. No credentials are included in the source or package.
+
+### Cross-language verification and benchmark
+
+`reference_fixtures.py` creates deterministic legal FENs, exact centipawn contributions for both sides, aggregate scores in all three evaluation modes, and sorted legal UCI moves. `cargo test` checks them on 1,164 positions. `rust_benchmark.py` compares through UCI against the Python reference; on seven positions at fixed depth three, both engines returned identical moves, scores, and node counts. At the same 2.5-second limit on the Raspberry Pi 4, Python reached completed depths 4, 3, 2, 3, 3, 3, 8 (median 3), Rust 7, 6, 5, 5, 5, 6, 12 (median 6). Rust reached the endgame depth cap in 0.532 s. Total nodes at the last completed iteration were 32,979 and 2,271,978 respectively; these counts exclude work in interrupted iterations and are not raw throughput or Elo measurements.
+
+```sh
+.venv/bin/python reference_fixtures.py
+cargo test --locked
+.venv/bin/python rust_benchmark.py --seconds 2.5 --out results/rust-port/paired.json
+```

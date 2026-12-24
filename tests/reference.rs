@@ -1,0 +1,40 @@
+use cozy_chess::{Board, Color};
+use seirawan_system::{
+    eval::{self, Mode},
+    search::{legal_moves, uci_move},
+};
+#[test]
+fn python_reference_positions() {
+    let mut n = 0;
+    for line in include_str!("reference.tsv").lines() {
+        let parts: Vec<_> = line.split('\t').collect();
+        assert_eq!(parts.len(), 4);
+        let b: Board = parts[0]
+            .parse()
+            .unwrap_or_else(|_| panic!("Invalid FEN: {}", parts[0]));
+        let expected: Vec<i32> = parts[1].split(',').map(|s| s.parse().unwrap()).collect();
+        let actual = [
+            eval::relative_terms(&b, Color::White).values(),
+            eval::relative_terms(&b, Color::Black).values(),
+        ]
+        .concat();
+        assert_eq!(actual, expected, "{}: terms", parts[0]);
+        let expected: Vec<i32> = parts[2].split(',').map(|s| s.parse().unwrap()).collect();
+        let actual = [Mode::Material, Mode::Four, Mode::Five]
+            .map(|m| eval::evaluate(&b, m))
+            .to_vec();
+        assert_eq!(actual, expected, "{}: evaluation", parts[0]);
+        let mut moves: Vec<_> = legal_moves(&b)
+            .into_iter()
+            .map(|m| uci_move(&b, m))
+            .collect();
+        moves.sort();
+        assert_eq!(moves.join(" "), parts[3], "{}: legal moves", parts[0]);
+        n += 1;
+    }
+    println!(
+        "Verified {} Python-reference positions, per-term scores, and legal moves",
+        n
+    );
+    assert!(n >= 1000);
+}

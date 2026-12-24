@@ -1,0 +1,264 @@
+use cozy_chess::util::parse_uci_move;
+use cozy_chess::{Board, Color};
+use seirawan_system::{
+    clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
+    eval::{evaluate, Mode},
+    search::{uci_move, Search, SearchResult, MATE},
+};
+use std::{
+    io::{self, BufRead, Write},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
+
+fn emit(s: &str) {
+    let mut o = io::stdout().lock();
+    let _ = writeln!(o, "{}", s);
+    let _ = o.flush();
+}
+fn halt(worker: &mut Option<JoinHandle<()>>, stop: &Arc<AtomicBool>) {
+    if let Some(w) = worker.take() {
+        stop.store(true, Ordering::Relaxed);
+        let _ = w.join();
+    }
+}
+fn pos(tokens: &[&str]) -> Result<(Board, Vec<Board>), String> {
+    if tokens.len() < 2 {
+        return Err("position requires arguments".into());
+    }
+    let m = tokens
+        .iter()
+        .position(|&s| s == "moves")
+        .unwrap_or(tokens.len());
+    let mut b = match tokens[1] {
+        "startpos" => Board::default(),
+        "fen" => tokens[2..m].join(" ").parse().map_err(|_| "invalid FEN")?,
+        _ => return Err("invalid position".into()),
+    };
+    let mut hist = vec![b.clone()];
+    if m < tokens.len() {
+        for &v in &tokens[m + 1..] {
+            let mv = parse_uci_move(&b, v).map_err(|_| "invalid UCI move")?;
+            b.try_play(mv).map_err(|_| "illegal move")?;
+            hist.push(b.clone());
+        }
+    }
+    Ok((b, hist))
+}
+fn value(t: &[&str], name: &str) -> Option<u64> {
+    t.windows(2)
+        .find(|x| x[0] == name)
+        .and_then(|x| x[1].parse().ok())
+}
+fn score_string(r: SearchResult) -> String {
+    if r.score.abs() > MATE - 1000 {
+        format!(
+            "mate {}",
+            ((MATE - r.score.abs() + 1) / 2) * r.score.signum()
+        )
+    } else {
+        format!("cp {}", r.score)
+    }
+}
+fn main() {
+    let args: Vec<_> = std::env::args().collect();
+    let mut mode = Mode::Five;
+    if args.get(1).map(String::as_str) == Some("--eval") {
+        if let Some(m) = args.get(2).and_then(|s| Mode::parse(s)) {
+            mode = m;
+        }
+    }
+    if args.get(1).map(String::as_str) == Some("--score") && args.len() == 4 {
+        let m = Mode::parse(&args[2]).expect("mode");
+        let b: Board = args[3].parse().expect("FEN");
+        println!("{}", evaluate(&b, m));
+        return;
+    }
+    let default_mode = match mode {
+        Mode::Material => "material",
+        Mode::Four => "four-elements",
+        Mode::Five => "five-elements",
+    };
+    let mut b = Board::default();
+    let mut hist = vec![b.clone()];
+    let mut worker: Option<JoinHandle<()>> = None;
+    let mut stop = Arc::new(AtomicBool::new(false));
+    let mut depth = 12usize;
+    let mut cap = DEFAULT_TIME_MS;
+    let mut initial: Option<u64> = None;
+    let mut observed: Option<u64> = None;
+    let mut inc: Option<u64> = None;
+    let mut q = true;
+    for line in io::stdin().lock().lines() {
+        let Ok(line) = line else {
+            break;
+        };
+        let t: Vec<_> = line.split_whitespace().collect();
+        if t.is_empty() {
+            continue;
+        }
+        match t[0] {
+            "uci" => {
+                emit("id name Seirawan System Rust");
+                emit("id author Daniel Haskin");
+                emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements",default_mode));
+                emit("option name MaxDepth type spin default 12 min 1 max 24");
+                emit("option name Quiescence type check default true");
+                emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
+                emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
+                emit("option name IncrementMs type spin default -1 min -1 max 3600000");
+                emit("uciok");
+            }
+            "isready" => emit("readyok"),
+            "setoption" => {
+                halt(&mut worker, &stop);
+                if let (Some(n), Some(v)) = (
+                    t.iter().position(|&s| s == "name"),
+                    t.iter().position(|&s| s == "value"),
+                ) {
+                    if n + 1 < v && v + 1 < t.len() {
+                        let k = t[n + 1..v].join(" ");
+                        let val = t[v + 1..].join(" ");
+                        match k.as_str() {
+                            "EvalMode" => {
+                                if let Some(m) = Mode::parse(&val) {
+                                    mode = m;
+                                }
+                            }
+                            "MaxDepth" => {
+                                if let Ok(x) = val.parse::<usize>() {
+                                    depth = x.clamp(1, 24);
+                                }
+                            }
+                            "MaxTimeMs" => {
+                                if let Ok(x) = val.parse::<u64>() {
+                                    cap = x.clamp(20, 60000);
+                                }
+                            }
+                            "InitialTimeMs" => {
+                                if let Ok(x) = val.parse::<i64>() {
+                                    initial = if x < 0 {
+                                        None
+                                    } else {
+                                        Some((x as u64).min(86400000))
+                                    };
+                                }
+                            }
+                            "IncrementMs" => {
+                                if let Ok(x) = val.parse::<i64>() {
+                                    inc = if x < 0 {
+                                        None
+                                    } else {
+                                        Some((x as u64).min(3600000))
+                                    };
+                                }
+                            }
+                            "Quiescence" => {
+                                if val == "true" || val == "false" {
+                                    q = val == "true";
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            "ucinewgame" => {
+                halt(&mut worker, &stop);
+                b = Board::default();
+                hist = vec![b.clone()];
+                observed = None;
+            }
+            "position" => {
+                halt(&mut worker, &stop);
+                match pos(&t) {
+                    Ok((p, h)) => {
+                        b = p;
+                        hist = h;
+                    }
+                    Err(_) => emit("info string invalid position"),
+                }
+            }
+            "go" => {
+                halt(&mut worker, &stop);
+                let prefix = if b.side_to_move() == Color::White {
+                    "w"
+                } else {
+                    "b"
+                };
+                let remaining = value(&t, &format!("{}time", prefix));
+                if observed.is_none() {
+                    observed = remaining;
+                }
+                let base = initial.or(observed);
+                let increment = value(&t, &format!("{}inc", prefix)).or(inc).unwrap_or(0);
+                let explicit = value(&t, "movetime");
+                let nodes = value(&t, "nodes");
+                let requested_depth = value(&t, "depth");
+                let maxdepth = requested_depth
+                    .map(|x| (x as usize).clamp(1, depth))
+                    .unwrap_or(depth);
+                let ms = clock_budget_ms(
+                    base,
+                    increment,
+                    b.fullmove_number(),
+                    remaining,
+                    cap,
+                    explicit,
+                );
+                let time = if (nodes.is_some() || requested_depth.is_some())
+                    && explicit.is_none()
+                    && remaining.is_none()
+                {
+                    None
+                } else {
+                    Some(Duration::from_millis(ms.saturating_sub(SEARCH_RESERVE_MS)))
+                };
+                if time.is_some() {
+                    emit(&format!(
+                        "info string clock budget {} ms; move {}; base {} ms; increment {} ms",
+                        ms,
+                        b.fullmove_number(),
+                        base.unwrap_or(0),
+                        increment
+                    ));
+                }
+                stop = Arc::new(AtomicBool::new(false));
+                let cancel = Arc::clone(&stop);
+                let p = b.clone();
+                let h = hist.clone();
+                let current_mode = mode;
+                let qq = q;
+                worker = Some(thread::spawn(move || {
+                    let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true);
+                    let r = s.run(&p, &h, |r| {
+                        if let Some(m) = r.mv {
+                            emit(&format!(
+                                "info depth {} score {} nodes {} pv {}",
+                                r.depth,
+                                score_string(r),
+                                r.nodes,
+                                uci_move(&p, m)
+                            ));
+                        }
+                    });
+                    emit(&format!(
+                        "bestmove {}",
+                        r.mv.map(|m| uci_move(&p, m)).unwrap_or("0000".into())
+                    ));
+                }));
+            }
+            "stop" => halt(&mut worker, &stop),
+            "quit" => {
+                halt(&mut worker, &stop);
+                break;
+            }
+            _ => {}
+        }
+    }
+    halt(&mut worker, &stop);
+}

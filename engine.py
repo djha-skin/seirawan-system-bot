@@ -90,13 +90,17 @@ def development_count(board, color):
     """Useful deployment proxy, not a count of all moves actually made.
 
     Count minor pieces brought off the home rank, central pawn development,
-    and castling (king and rook deployment in a single move). No credit for
-    a captured piece, a queen excursion, or moving a knight repeatedly.
+    and castling (king and rook deployment in a single move). No credit for a captured piece or repeated knight moves; an early queen
+    sortie while minor pieces remain home loses development units.
     """
     rank = 0 if color else 7
     home = chess.BB_RANKS[rank]
     minors = board.pieces_mask(chess.KNIGHT,color)|board.pieces_mask(chess.BISHOP,color)
     units = 2*chess.popcount(minors&~home)
+    # A queen excursion before the minor pieces deploy consumes useful time.
+    # No penalty once all surviving minors are off the home rank.
+    if board.pieces_mask(chess.QUEEN,color)&~home:
+        units -= 2*chess.popcount(minors&home)
     # A vacated central starting square only counts if a surviving pawn
     # actually occupies that file farther forward (not simply captured).
     pawn_home = 1 if color else 6

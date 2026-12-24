@@ -5,3 +5,5 @@ results/
 .env
 *.log
 *.pgn
+
+/target/
