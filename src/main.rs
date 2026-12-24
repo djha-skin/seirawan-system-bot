@@ -4,6 +4,7 @@ use seirawan_system::{
     clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
     eval::{evaluate, Mode},
     search::{uci_move, Search, SearchResult, MATE},
+    tt::Table,
 };
 use std::{
     io::{self, BufRead, Write},
@@ -89,6 +90,7 @@ fn main() {
     let mut stop = Arc::new(AtomicBool::new(false));
     let mut depth = 12usize;
     let mut threads = 1usize;
+    let mut table = Some(Arc::new(Table::new(16)));
     let mut cap = DEFAULT_TIME_MS;
     let mut initial: Option<u64> = None;
     let mut observed: Option<u64> = None;
@@ -107,6 +109,7 @@ fn main() {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
                 emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements",default_mode));
+                emit("option name Hash type spin default 16 min 0 max 128");
                 emit("option name Threads type spin default 1 min 1 max 64");
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
                 emit("option name Quiescence type check default true");
@@ -128,7 +131,21 @@ fn main() {
                         match k.as_str() {
                             "EvalMode" => {
                                 if let Some(m) = Mode::parse(&val) {
+                                    if mode != m {
+                                        if let Some(t) = &table {
+                                            t.clear();
+                                        }
+                                    }
                                     mode = m;
+                                }
+                            }
+                            "Hash" => {
+                                if let Ok(x) = val.parse::<usize>() {
+                                    table = if x == 0 {
+                                        None
+                                    } else {
+                                        Some(Arc::new(Table::new(x.min(128))))
+                                    };
                                 }
                             }
                             "Threads" => {
@@ -166,6 +183,11 @@ fn main() {
                             }
                             "Quiescence" => {
                                 if val == "true" || val == "false" {
+                                    if q != (val == "true") {
+                                        if let Some(t) = &table {
+                                            t.clear();
+                                        }
+                                    }
                                     q = val == "true";
                                 }
                             }
@@ -179,6 +201,9 @@ fn main() {
                 b = Board::default();
                 hist = vec![b.clone()];
                 observed = None;
+                if let Some(t) = &table {
+                    t.clear();
+                }
             }
             "position" => {
                 halt(&mut worker, &stop);
@@ -240,9 +265,11 @@ fn main() {
                 let h = hist.clone();
                 let current_mode = mode;
                 let qq = q;
+                let shared_table = table.clone();
                 worker = Some(thread::spawn(move || {
                     let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true)
-                        .with_threads(threads);
+                        .with_threads(threads)
+                        .with_table(shared_table);
                     let r = s.run(&p, &h, |r| {
                         if let Some(m) = r.mv {
                             emit(&format!(
@@ -254,6 +281,10 @@ fn main() {
                             ));
                         }
                     });
+                    emit(&format!(
+                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {}",
+                        s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs
+                    ));
                     emit(&format!(
                         "bestmove {}",
                         r.mv.map(|m| uci_move(&p, m)).unwrap_or("0000".into())

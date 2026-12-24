@@ -137,3 +137,47 @@ versus 0.532 s serial. Every depth-three score and selected move matched
 across all three configurations. The node counts exclude unfinished
 iterations and include potentially redundant parallel work; they are not
 a raw throughput or Elo estimate. Thread scheduling can vary results.
+
+## v0.6.0: persistent transposition table and geometric clock
+
+The Rust UCI `Hash` option (16 MiB default, 0 disables, maximum 128 MiB)
+allocates a fixed-size, 64-shard shared transposition table. Workers store
+the searched remaining depth, mate-distance-normalized score, exact/lower/upper
+bound, best move, board key, reversible-history fingerprint, clock and generation.
+Scores can cut off only at the matching depth and draw-history context; a
+matching board with a different history or depth can still supply a move-ordering
+hint. No interrupted subtree stores a score. The table survives successive
+`position` and `go` commands, and resets on `ucinewgame` or a change in the
+evaluation or quiescence option. This leaves all positional terms and weights
+unchanged. As with ordinary Zobrist tables, hashes are probabilistic identities.
+
+Compare `Hash=0` and `Hash=16` using three workers, the same seven positions
+and the same 2.5-second budget on the Raspberry Pi:
+
+| Hash | Completed depths | Median | Fixed-depth-four nodes |
+| --- | --- | --- | --- |
+| 0 MiB | 7, 6, 6, 6, 6, 6, 12 | 6 | 240,353 |
+| 16 MiB | 7, 7, 6, 6, 6, 6, 12 | 6 | 204,789 |
+
+The table gained one ply in one position and none lost depth; the fixed-depth
+search used 14.8% fewer nodes, with identical scores and selected moves in all
+seven positions. A consecutive-position UCI replay of four opening turns
+reported 257 prior-search hits, including 45 actual cutoffs from earlier
+searches. A new game reset the prior-hit counter to zero. Timings and node
+counts vary with thread scheduling; no Elo improvement is claimed.
+
+```sh
+.venv/bin/python tt_benchmark.py --seconds 2.5 --threads 3 --out results/tt-v060/paired.json
+```
+
+The new clock allocation supersedes the step function described under v0.2.0.
+For initial clock `B`, increment `I`, and fullmove number `m >= 1`, each
+move has a ceiling of `I + floor(0.9 * B * (1-r) * r^(m-1))`, where
+`r = 2^(-1/20)`. The extra time halves every 20 moves and geometrically sums
+to at most 90% of the initial clock, leaving a nominal 10% base reserve for
+overhead and contingencies. A zero-increment game uses the same decay towards
+zero. Actual clock minus 120 ms, explicit UCI movetime, the existing MaxTimeMs
+ceiling, bridge first-move timeout and 20-ms search reserve remain in force.
+For 5+3, nominal ceilings are 12.197 s, 7.760 s, 5.380 s, and 4.190 s on
+moves 1, 20, 40 and 60; they converge smoothly towards 3 s. This time policy
+does not change the evaluation. The Python reference uses the same formula.

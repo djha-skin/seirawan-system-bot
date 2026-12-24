@@ -14,6 +14,7 @@ def main():
  boards.append(chess.Board('4k3/8/4p3/3pP3/3P4/2K5/8/8 w - - 0 1'))
  with chess.engine.SimpleEngine.popen_uci([sys.executable,'-B','engine.py']) as py, chess.engine.SimpleEngine.popen_uci([a.binary]) as rust:
   for eng in (py,rust):eng.configure({'EvalMode':'five-elements','MaxDepth':12,'Quiescence':True})
+  if 'Hash' in rust.options:rust.configure({'Hash':0})
   for i,b in enumerate(boards):
    row={'position':i+1,'fen':b.fen()}
    for name,eng in (('python',py),('rust',rust)):

@@ -105,14 +105,18 @@ class EngineTests(unittest.TestCase):
         s.static_score(b)
         self.assertEqual(s.negamax(b,2,-MATE,MATE,0),0)
     def test_increment_budget(self):
-        self.assertEqual(clock_budget_ms(300000,3000,1),8000)
-        self.assertEqual(clock_budget_ms(300000,3000,60),8000)
-        self.assertEqual(clock_budget_ms(300000,3000,61),3000)
-        self.assertEqual(clock_budget_ms(600000,5000,1),15000)
+        self.assertEqual(clock_budget_ms(300000,3000,1),12197)
+        self.assertEqual(clock_budget_ms(300000,3000,60),4190)
+        self.assertEqual(clock_budget_ms(300000,3000,61),4149)
+        self.assertEqual(clock_budget_ms(600000,5000,1),23394)
         self.assertEqual(clock_budget_ms(0,3000,1),3000)
     def test_sudden_death_budget(self):
-        for move in (1,60,61,100,105):
-            self.assertEqual(clock_budget_ms(300000,0,move),3000)
+        values=[clock_budget_ms(300000,0,m) for m in range(1,1001)]
+        self.assertEqual(values[0],9197)
+        self.assertEqual(values[60],1149)
+        self.assertEqual(values[-1],0)
+        self.assertEqual(values,sorted(values,reverse=True))
+        self.assertLessEqual(sum(values),270000)
     def test_clock_safety_and_explicit_limits(self):
         self.assertEqual(clock_budget_ms(300000,3000,60,remaining_ms=2000),1880)
         self.assertEqual(clock_budget_ms(300000,3000,61,remaining_ms=50),0)

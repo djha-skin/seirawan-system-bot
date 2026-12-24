@@ -32,6 +32,8 @@ def main():
     rows = []
     with chess.engine.SimpleEngine.popen_uci([a.binary]) as eng:
         eng.configure({"EvalMode": "five-elements", "MaxDepth": 12, "Quiescence": True})
+        if "Hash" in eng.options:
+            eng.configure({"Hash": 0})
         for i, b in enumerate(boards):
             row = {"position": i + 1, "fen": b.fen(), "fixed3": {}, "timed": {}}
             for t in a.threads:

@@ -1,5 +1,6 @@
 //! Iterative deepening negamax with the same move ordering and bounded quiescence as Python.
 use crate::eval::{evaluate, insufficient, Mode, VALUES};
+use crate::tt::{Bound, Entry, Key, Table};
 use cozy_chess::util::display_uci_move;
 use cozy_chess::{Board, Color, Move, Piece};
 use std::{
@@ -129,6 +130,12 @@ pub struct Search {
     cache: bool,
     pub nodes: u64,
     pub qnodes: u64,
+    pub tt_hits: u64,
+    pub tt_cutoffs: u64,
+    pub tt_prior_hits: u64,
+    pub tt_prior_cutoffs: u64,
+    table: Option<Arc<Table>>,
+    generation: u32,
     eval_cache: HashMap<[u64; 9], i32>,
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
@@ -156,6 +163,12 @@ impl Search {
             cache,
             nodes: 0,
             qnodes: 0,
+            tt_hits: 0,
+            tt_cutoffs: 0,
+            tt_prior_hits: 0,
+            tt_prior_cutoffs: 0,
+            table: None,
+            generation: 0,
             eval_cache: HashMap::new(),
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
@@ -166,6 +179,17 @@ impl Search {
     pub fn with_threads(mut self, threads: usize) -> Self {
         self.threads = threads.clamp(1, 64);
         self
+    }
+    pub fn with_table(mut self, table: Option<Arc<Table>>) -> Self {
+        self.generation = table.as_ref().map_or(0, |t| t.next_generation());
+        self.table = table;
+        self
+    }
+    fn root_hint(&self, b: &Board, hist: &[Board]) -> Option<Move> {
+        self.table
+            .as_ref()?
+            .probe(Key::new(b, hist, self.mode, self.quiescence))?
+            .mv
     }
     fn tick(&mut self) -> Result<(), Stopped> {
         if self.stop.load(Ordering::Relaxed)
@@ -353,11 +377,32 @@ impl Search {
             };
         }
         let key = b.hash();
-        let pref = if self.cache {
-            self.preferred.get(&key).copied()
-        } else {
-            None
-        };
+        let tt_key = self
+            .table
+            .as_ref()
+            .map(|_| Key::new(b, hist, self.mode, self.quiescence));
+        let entry = tt_key.and_then(|k| self.table.as_ref()?.probe(k));
+        if let Some(entry) = entry {
+            self.tt_hits += 1;
+            if entry.generation != self.generation {
+                self.tt_prior_hits += 1;
+            }
+            if let Some(score) = entry.cutoff(tt_key.unwrap(), depth, alpha, beta, ply) {
+                self.tt_cutoffs += 1;
+                if entry.generation != self.generation {
+                    self.tt_prior_cutoffs += 1;
+                }
+                return Ok(score);
+            }
+        }
+        let original_alpha = alpha;
+        let pref = entry.and_then(|e| e.mv).or_else(|| {
+            if self.cache {
+                self.preferred.get(&key).copied()
+            } else {
+                None
+            }
+        });
         let moves = self.ordered(b, pref, ply, false);
         if let Some(v) = terminal(b, hist, ply, !moves.is_empty()) {
             return Ok(v);
@@ -384,11 +429,29 @@ impl Search {
                 self.preferred.insert(key, m);
             }
         }
+        if let (Some(table), Some(key)) = (&self.table, tt_key) {
+            let bound = if best <= original_alpha {
+                Bound::Upper
+            } else if best >= beta {
+                Bound::Lower
+            } else {
+                Bound::Exact
+            };
+            table.store(Entry::new(
+                key,
+                depth,
+                bound,
+                best,
+                best_move,
+                self.generation,
+                ply,
+            ));
+        }
         Ok(best)
     }
     // Each worker keeps its evaluation cache and move-ordering heuristics
-    // across iterative-deepening rounds. Only root alpha and work allocation
-    // are shared, so recursive searches need no cache locks.
+    // across iterative-deepening rounds. The optional transposition table
+    // is shared through short, sharded locks; static and preferred caches stay private.
     fn root_jobs(
         &mut self,
         moves: &[Candidate],
@@ -425,7 +488,7 @@ impl Search {
         if hist.last() != Some(b) {
             hist.push(b.clone());
         }
-        let first = self.ordered(b, None, 0, false);
+        let first = self.ordered(b, self.root_hint(b, &hist), 0, false);
         if first.is_empty() {
             return SearchResult {
                 mv: None,
@@ -456,6 +519,8 @@ impl Search {
                 );
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
+                worker.table = self.table.clone();
+                worker.generation = self.generation;
                 worker
             })
             .collect();
@@ -513,6 +578,10 @@ impl Search {
         }
         self.nodes += workers.iter().map(|w| w.nodes).sum::<u64>();
         self.qnodes += workers.iter().map(|w| w.qnodes).sum::<u64>();
+        self.tt_hits += workers.iter().map(|w| w.tt_hits).sum::<u64>();
+        self.tt_cutoffs += workers.iter().map(|w| w.tt_cutoffs).sum::<u64>();
+        self.tt_prior_hits += workers.iter().map(|w| w.tt_prior_hits).sum::<u64>();
+        self.tt_prior_cutoffs += workers.iter().map(|w| w.tt_prior_cutoffs).sum::<u64>();
         result.nodes = self.nodes;
         result.qnodes = self.qnodes;
         result
@@ -530,7 +599,7 @@ impl Search {
         if hist.last() != Some(b) {
             hist.push(b.clone());
         }
-        let first = self.ordered(b, None, 0, false);
+        let first = self.ordered(b, self.root_hint(b, &hist), 0, false);
         if first.is_empty() {
             return SearchResult {
                 mv: None,
@@ -675,6 +744,39 @@ mod tests {
             assert_eq!(r.nodes, 0);
             assert!(b.is_legal(r.mv.unwrap()));
         }
+    }
+    #[test]
+    fn transposition_reuses_previous_search_and_preserves_scores() {
+        let b = Board::default();
+        let table = Arc::new(Table::new(4));
+        let baseline = search(&b, 4, None, true);
+        let mut first = Search::new(
+            Mode::Material,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        )
+        .with_table(Some(table.clone()));
+        assert_eq!(first.run(&b, &[], |_| {}).score, baseline.score);
+        let mut again = Search::new(
+            Mode::Material,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        )
+        .with_threads(3)
+        .with_table(Some(table));
+        let reused = again.run(&b, &[], |_| {});
+        assert_eq!(reused.score, baseline.score);
+        assert!(again.tt_prior_hits > 0);
+        assert!(again.tt_cutoffs > 0);
+        assert!(b.is_legal(reused.mv.unwrap()));
     }
     #[test]
     fn repetition() {

@@ -430,17 +430,15 @@ class Search:
 
 def clock_budget_ms(initial_ms, increment_ms, move_number, remaining_ms=None,
                     cap_ms=DEFAULT_TIME_MS, explicit_ms=None):
-    """Daniel's per-game ceiling: (base + 60 increments)/60 for moves
-    1–60; afterward one increment. With no increment, base/100 always.
-    UCI movetime, the optional hard cap, and actual remaining clock may
-    only lower the ceiling; the final reserve is applied by the caller.
+    """Geometric time allocation: spend at most 90% of the base clock
+    over all moves, with a 20-move half-life, plus the increment each move.
+    Actual remaining time, UCI movetime, and hard cap may only lower it.
     """
     if initial_ms is None:
         budget=explicit_ms if explicit_ms is not None else DEFAULT_UNTIMED_MS
-    elif increment_ms>0:
-        budget=initial_ms//60+increment_ms if move_number<=60 else increment_ms
     else:
-        budget=initial_ms//100
+        r=2**(-1/20)
+        budget=increment_ms+int(0.9*initial_ms*(1-r)*r**max(0,move_number-1))
     budget=min(budget,cap_ms)
     if explicit_ms is not None:
         budget=min(budget,explicit_ms)
