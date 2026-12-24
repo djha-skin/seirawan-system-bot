@@ -23,6 +23,8 @@ DEFAULT_TIME_MS = 60000
 DEFAULT_UNTIMED_MS = 2000
 CLOCK_RESERVE_MS = 120
 SEARCH_RESERVE_MS = 20
+Q_CAPTURE_PLIES = 6
+Q_HARD_PLIES = 8
 
 
 
@@ -261,13 +263,15 @@ class Result:
 
 
 class Search:
-    def __init__(self, mode='four-elements', max_depth=8, nodes=None, seconds=None, stop=None, cache=True):
+    def __init__(self, mode='four-elements', max_depth=8, nodes=None, seconds=None, stop=None, cache=True, quiescence=True):
         if mode not in MODES: raise ValueError(mode)
         self.mode, self.max_depth, self.node_limit = mode,max_depth,nodes
         self.deadline = time.monotonic()+seconds if seconds is not None else float('inf')
         self.stop = stop or threading.Event()
         self.nodes = 0
         self.cache = cache
+        self.use_quiescence = quiescence
+        self.qnodes = 0
         self.evaluation_cache = {}
         self.preferred_moves = {}
         self.killers = {}
@@ -296,7 +300,7 @@ class Search:
             raise SearchStopped
         self.nodes += 1
 
-    def moves(self,board,prefer=None,ply=0):
+    def moves(self,board,prefer=None,ply=0,legal_moves=None):
         """Previously preferred move, checks, captures/promotions, killers, history.
 
         Cutoff knowledge changes only ordering, never the positional score.
@@ -313,7 +317,7 @@ class Search:
             killer=(len(killers)-killers.index(m)) if not tactical and m in killers else 0
             history=self.history.get((color,m),0) if self.cache and not tactical else 0
             return (m==prefer,checking,tactical,capture+VALUES.get(m.promotion,0),killer,history,m.uci())
-        return sorted(board.legal_moves,key=priority,reverse=True)
+        return sorted(board.legal_moves if legal_moves is None else legal_moves,key=priority,reverse=True)
 
     def remember_cutoff(self,board,move,ply,depth):
         if not self.cache or move.promotion or board.is_capture(move):
@@ -322,6 +326,52 @@ class Search:
         self.killers[ply]=(move,)+tuple(x for x in old if x!=move)[:1]
         key=board.turn,move
         self.history[key]=min(1000000,self.history.get(key,0)+depth*depth)
+
+    def tactical_moves(self,board,ply):
+        """Legal captures (including en passant), quiet promotions, or all evasions if checked."""
+        if board.is_check():
+            return self.moves(board,ply=ply)
+        candidates=list(board.generate_legal_captures())
+        promotion_rank=chess.BB_RANK_7 if board.turn else chess.BB_RANK_2
+        final_rank=chess.BB_RANK_8 if board.turn else chess.BB_RANK_1
+        pawns=board.pieces_mask(chess.PAWN,board.turn)&promotion_rank
+        if pawns:
+            candidates.extend(board.generate_legal_moves(from_mask=pawns,to_mask=final_rank&~board.occupied))
+        return self.moves(board,ply=ply,legal_moves=candidates) if candidates else []
+
+    def qsearch(self,board,alpha,beta,ply,qply=0,counted=False):
+        """Resolve immediate exchanges before calling the unchanged evaluator.
+
+        Every extra node shares the main time and node limit. Stand pat is
+        legal only when not checked. Six tactical plies plus up to two more
+        check evasions bound work; the final hard cutoff is a safety guard.
+        """
+        if not counted:
+            self.tick()
+            if not any(board.legal_moves):
+                return -MATE+ply if board.is_check() else 0
+            if board.is_insufficient_material() or board.halfmove_clock>=100 or (board.halfmove_clock>=8 and board.is_repetition(3)):
+                return 0
+        self.qnodes+=1
+        checked=board.is_check()
+        if qply>=Q_HARD_PLIES:
+            return self.static_score(board)
+        if checked:
+            best=-MATE
+        else:
+            best=self.static_score(board)
+            if best>=beta or qply>=Q_CAPTURE_PLIES:
+                return best
+            alpha=max(alpha,best)
+        for move in self.tactical_moves(board,ply):
+            board.push(move)
+            try: score=-self.qsearch(board,-beta,-alpha,ply+1,qply+1)
+            finally: board.pop()
+            best=max(best,score)
+            alpha=max(alpha,score)
+            if alpha>=beta:
+                break
+        return best
 
     def negamax(self, board, depth, alpha, beta, ply):
         self.tick()
@@ -335,7 +385,7 @@ class Search:
         if board.is_insufficient_material() or board.halfmove_clock>=100 or (board.halfmove_clock>=8 and board.is_repetition(3)):
             return 0
         if depth==0:
-            return self.static_score(board)
+            return self.qsearch(board,alpha,beta,ply,counted=True) if self.use_quiescence else self.static_score(board)
         best=-MATE
         best_move=None
         for move in moves:
@@ -398,6 +448,7 @@ def clock_budget_ms(initial_ms, increment_ms, move_number, remaining_ms=None,
 def uci(default_mode='four-elements'):
     board=chess.Board()
     mode=default_mode
+    quiescence=True
     max_depth=8
     max_ms=DEFAULT_TIME_MS
     configured_initial_ms=-1
@@ -418,7 +469,7 @@ def uci(default_mode='four-elements'):
                    if abs(r.score)>MATE-1000 else f'cp {r.score}')
             emit(f'info depth {r.depth} score {score} nodes {r.nodes} pv {r.move.uci()}')
         try:
-            r=Search(mode,opts['depth'],opts.get('nodes'),opts.get('seconds'),cancel).run(pos,info)
+            r=Search(mode,opts['depth'],opts.get('nodes'),opts.get('seconds'),cancel,quiescence=opts['quiescence']).run(pos,info)
             emit('bestmove '+(r.move.uci() if r.move else '0000'))
         except Exception:
             # A valid emergency move is preferable to a crashed protocol.
@@ -433,6 +484,7 @@ def uci(default_mode='four-elements'):
             emit('id author Daniel Haskin')
             emit('option name EvalMode type combo default '+default_mode+' var material var four-elements var five-elements')
             emit('option name MaxDepth type spin default 8 min 1 max 12')
+            emit('option name Quiescence type check default true')
             emit('option name MaxTimeMs type spin default 60000 min 20 max 60000')
             emit('option name InitialTimeMs type spin default -1 min -1 max 86400000')
             emit('option name IncrementMs type spin default -1 min -1 max 3600000')
@@ -444,6 +496,7 @@ def uci(default_mode='four-elements'):
             v=' '.join(parts[parts.index('value')+1:])
             if k==['EvalMode'] and v in MODES: mode=v
             elif k==['MaxDepth'] and v.isdigit(): max_depth=max(1,min(12,int(v)))
+            elif k==['Quiescence'] and v.lower() in ('true','false'): quiescence=v.lower()=='true'
             elif k==['MaxTimeMs'] and v.isdigit(): max_ms=max(20,min(60000,int(v)))
             elif k==['InitialTimeMs'] and (v.isdigit() or v=='-1'): configured_initial_ms=max(-1,min(86400000,int(v)))
             elif k==['IncrementMs'] and (v.isdigit() or v=='-1'): configured_increment_ms=max(-1,min(3600000,int(v)))
@@ -475,7 +528,7 @@ def uci(default_mode='four-elements'):
             secs=None if explicit_depth and 'movetime' not in vals and remaining is None else max(0, (ms-SEARCH_RESERVE_MS)/1000)
             if secs is not None:
                 emit(f'info string clock budget {ms} ms; move {board.fullmove_number}; base {initial or 0} ms; increment {increment} ms')
-            opts=dict(depth=min(max_depth,max(1,vals.get('depth',max_depth))),nodes=vals.get('nodes'),seconds=secs)
+            opts=dict(depth=min(max_depth,max(1,vals.get('depth',max_depth))),nodes=vals.get('nodes'),seconds=secs,quiescence=quiescence)
             stop=threading.Event()
             worker=threading.Thread(target=think,args=(board.copy(),opts,stop),daemon=True);worker.start()
         elif cmd=='stop': halt()

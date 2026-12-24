@@ -2,7 +2,7 @@
 
 An unofficial hobby project inspired by GM Yasser Seirawan's *Play Winning Chess* (1990), with IM Jeremy Silman's contributions to the book. [Book preview and historical credit](https://www.newinchess.com/media/wysiwyg/product_pdf/82148.pdf). Not endorsed by either author or publisher. [Lichess BOT account](https://lichess.org/@/Seirawan-System-Bot).
 
-The question: how much playing strength do four understandable chess principles add to plain material evaluation? Both modes use the same iterative-deepening minimax (negamax), alpha-beta pruning, basic capture ordering and node/time limits. No NNUE, opening book, tablebase or quiescence search. The engine uses the chess library for legal move generation.
+The question: how much playing strength do four understandable chess principles add to plain material evaluation? Both modes use the same iterative-deepening minimax (negamax), alpha-beta pruning, basic capture ordering and node/time limits. No NNUE, opening book or tablebase. Beginning with v0.3.0, bounded quiescence search is enabled by default. The original releases did not use quiescence. The engine uses the chess library for legal move generation.
 
 The **material** mode counts pieces. The **four-elements** mode adds phase-scaled development and castling as time proxies, influence in the opponent's half as space, and simple pawn islands, doubled and isolated pawns, connected pawns and passed pawn bonuses. These numerical weights are our own initial implementation, not values asserted by the book. Inspect `terms(board,color)` to understand any score. All weights are in centipawns.
 
@@ -60,3 +60,12 @@ In the six-position comparison, completed depth at 2.5 seconds was unchanged for
 ### Check-first ordering
 
 Previous-best moves remain first, then checking moves for either side, then other captures/promotions, then killer and history-ordered quiet moves. The check detector reuses attack rays from the opposing king and handles discovered checks; it defers to python-chess for castling and en passant. It matched the python-chess reference on 31,320 legal moves (1,996 checks), plus explicit mirrored special-move tests, while the prepared detector took 0.124 s versus 0.938 s for the reference on that sample. The six-position 2.5-second benchmark against v0.2.0 retained the same completed depths (median four) and identical depth-three minimax scores; depth-three nodes were 11,524 versus 11,592, with about 8% lower raw nodes/sec. Ordering checks early alone cannot remove the horizon effect.
+
+### Quiescence search
+
+The `Quiescence` UCI check option defaults to true. When ordinary minimax reaches depth zero, it evaluates quiet positions only after searching legal captures (including en passant), promotions, and all legal check evasions when checked. It may stand pat only outside check until the bounded horizon guard. Normal tactical continuation is limited to six extra plies, with up to two more for checks; repetition, mate, stalemate, and insufficient-material checks still apply. All additional nodes count toward the same node and elapsed-time limits. The five static positional scores are unchanged. Disable `Quiescence` when reproducing older depth-limited results. Reported UCI depth remains the completed normal search depth, so a shallower nominal depth can nevertheless have better tactical coverage.
+
+The UCI regression at depth one on `6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1` correctly avoids the tempting Qxd5+, where the c6 pawn captures the queen. With quiescence disabled it selects Qxd5+; enabled it selects Qg6+. The test suite also verifies that a checked king cannot stand pat, legal promotions/check evasions are considered and the node budget is respected. This reduces horizon errors, but does not guarantee immunity from tactical blunders.
+
+
+Five-position 5-second quiescence A/B benchmark (same five-element scoring, same check ordering) reduced the median completed nominal depth from 4 to 3. On the sample from the completed first v0.2.0 Lichess game, move 13 changed from Bxh4 to Bxf6 and move 14 from Nxd5 to Bxf6; move 15 stayed Bxf6. This is evidence of different tactical choices, not proof of better play in the full game. The depth-one queen/pawn-recapture regression is a direct test of the intended horizon fix. Playing strength still needs a separate rated sample.

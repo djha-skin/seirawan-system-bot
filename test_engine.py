@@ -160,4 +160,27 @@ class EngineTests(unittest.TestCase):
                 for move in pos.legal_moves:
                     self.assertEqual(gives_check_fast(pos,move),pos.gives_check(move),(pos.fen(),move))
                 self.assertEqual(pos.fen(),before)
+    def test_quiescence_sees_pawn_recapture_at_horizon(self):
+        b=chess.Board('6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1');before=b.fen()
+        old=Search('material',max_depth=1,quiescence=False).run(b)
+        new=Search('material',max_depth=1,quiescence=True).run(b)
+        self.assertEqual(old.move.uci(),'e4d5')
+        self.assertNotEqual(new.move,old.move)
+        self.assertEqual(b.fen(),before)
+    def test_checked_side_cannot_stand_pat(self):
+        b=chess.Board('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1')
+        self.assertTrue(b.is_check())
+        s=Search('material')
+        self.assertEqual(s.qsearch(b,-MATE,MATE,0),0)  # Kxe7, kings-only draw.
+        self.assertGreater(s.nodes,1)
+    def test_tactical_moves_capture_promotion_and_check_evasions(self):
+        b=chess.Board('7k/P7/8/8/8/8/8/4K3 w - - 0 1');s=Search()
+        self.assertEqual({m.promotion for m in s.tactical_moves(b,0)}, {chess.QUEEN,chess.ROOK,chess.BISHOP,chess.KNIGHT})
+        b=chess.Board('4k3/4Q3/8/8/8/8/8/4K3 b - - 0 1')
+        self.assertEqual(set(s.tactical_moves(b,0)),set(b.legal_moves))
+        b=chess.Board('8/8/8/k2pP2R/8/8/8/4K3 w - d6 0 1');self.assertIn(chess.Move.from_uci('e5d6'),s.tactical_moves(b,0))
+    def test_quiescence_shares_node_limit(self):
+        b=chess.Board('6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1');before=b.fen()
+        s=Search('five-elements',max_depth=8,nodes=25);r=s.run(b)
+        self.assertLessEqual(r.nodes,25);self.assertGreater(s.qnodes,0);self.assertIn(r.move,b.legal_moves);self.assertEqual(b.fen(),before)
 if __name__=='__main__': unittest.main()
