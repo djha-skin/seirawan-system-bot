@@ -32,3 +32,9 @@ Compare v2 to the original without changing the live bot:
 ```sh
 .venv/bin/python benchmark.py --out results/five-v-four --reference four-elements --candidate five-elements --pairs 6 --nodes 1800
 ```
+
+### Faster search, unchanged positional scores
+
+The static evaluator reuses attack maps and precomputed pawn masks. Each search also caches static evaluations and remembers previously preferred moves for move ordering, with bounded per-search dictionaries (32,768 entries each). No minimax scores are cached: repetition and fifty-move terminal checks still depend on actual game history. These are computation/ordering changes only, not new chess heuristics. The same position at a completed fixed depth has the same minimax score, although tied moves may be searched in a different order.
+
+A Pi smoke benchmark compared the optimization against commit `ee8e2fd`, six positions (starting position, four opening/middlegame positions and a pawn ending), at the same 2.5-second search limit. Median completed depth rose from 3 to 4 plies; aggregate visited nodes per second rose from about 2,480 to 3,798. All five individual evaluation terms matched exactly for both sides on 1,200 randomly sampled legal positions; completed depth-3 minimax scores matched on all six speed-test positions. These are small performance measurements, not an Elo or playing-strength claim.

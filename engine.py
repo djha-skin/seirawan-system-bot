@@ -12,6 +12,14 @@ MATE = 100000
 MODES = ('material', 'four-elements', 'five-elements')
 HALVES = {chess.WHITE: chess.BB_RANK_5|chess.BB_RANK_6|chess.BB_RANK_7|chess.BB_RANK_8,
           chess.BLACK: chess.BB_RANK_1|chess.BB_RANK_2|chess.BB_RANK_3|chess.BB_RANK_4}
+ADJACENT_FILES = tuple((chess.BB_FILES[f-1] if f else 0)|(chess.BB_FILES[f+1] if f<7 else 0) for f in range(8))
+PASSED_MASKS = {color: tuple(
+    (ADJACENT_FILES[chess.square_file(s)]|chess.BB_FILES[chess.square_file(s)]) &
+    sum(chess.BB_RANKS[r] for r in (range(chess.square_rank(s)+1,8) if color else range(chess.square_rank(s)-1,-1,-1)))
+    for s in chess.SQUARES) for color in chess.COLORS}
+ATTACK_WEIGHTS = {chess.PAWN:4,chess.KNIGHT:6,chess.BISHOP:6,chess.ROOK:8,chess.QUEEN:10,chess.KING:0}
+CACHE_LIMIT = 32768
+
 
 
 def pawn_structure_score(board,color):
@@ -23,15 +31,12 @@ def pawn_structure_score(board,color):
     structure -= 5*max(0,islands-1)
     for s in chess.scan_forward(pawns):
         f,r = chess.square_file(s),chess.square_rank(s)
-        adjacent = (chess.BB_FILES[f-1] if f else 0)|(chess.BB_FILES[f+1] if f<7 else 0)
+        adjacent = ADJACENT_FILES[f]
         if not (pawns&adjacent):
             structure -= 12
         if chess.BB_PAWN_ATTACKS[not color][s]&pawns:
             structure += 6
-        forward = 0
-        for rr in (range(r+1,8) if color else range(r-1,-1,-1)):
-            forward |= chess.BB_RANKS[rr]
-        if not enemy & forward & (adjacent|chess.BB_FILES[f]):
+        if not enemy & PASSED_MASKS[color][s]:
             advancement = r if color else 7-r
             structure += 10+3*advancement*advancement
     return structure
@@ -62,15 +67,16 @@ def terms(board, color):
 # V2 deliberately leaves the original four-elements evaluation and search untouched.
 # The weights are ours, not numerical recommendations from Seirawan.
 def phase_of(board, color):
-    return min(12, sum(len(board.pieces(p,color))*w for p,w in
+    return min(12, sum(chess.popcount(board.pieces_mask(p,color))*w for p,w in
                       ((chess.KNIGHT,1),(chess.BISHOP,1),(chess.ROOK,2),(chess.QUEEN,4))))
 
 
-def space_count(board, color):
+def space_count(board, color, attacks=None):
     """Seirawan counts attacks into the opposing half, including repeated
     attacks and defended friendly pieces. Occupying a square alone isn't control.
     """
-    return sum(chess.popcount(board.attacks_mask(s)&HALVES[color])
+    attack = board.attacks_mask if attacks is None else attacks.__getitem__
+    return sum(chess.popcount(attack(s)&HALVES[color])
                for s in chess.scan_forward(board.occupied_co[color]))
 
 
@@ -100,7 +106,7 @@ def development_count(board, color):
     return units
 
 
-def king_safety(board, color):
+def king_safety(board, color, attacks=None, enemy_phase=None):
     """Pawn cover and enemy pressure near the current king, faded when the
     opponent's attacking pieces disappear. Center pawn development is not
     penalized as strongly as opening the flank shelter of a castled king.
@@ -108,7 +114,7 @@ def king_safety(board, color):
     king=board.king(color)
     if king is None:
         return 0
-    phase=phase_of(board,not color)
+    phase=phase_of(board,not color) if enemy_phase is None else enemy_phase
     if not phase:
         return 0
     file,rank=chess.square_file(king),chess.square_rank(king)
@@ -127,10 +133,11 @@ def king_safety(board, color):
         shelter//=2
     zone=chess.BB_KING_ATTACKS[king]|chess.BB_SQUARES[king]
     pressure=0
+    attack = board.attacks_mask if attacks is None else attacks.__getitem__
     for square in chess.scan_forward(board.occupied_co[not color]):
-        piece=board.piece_type_at(square)
-        pressure += {chess.PAWN:4,chess.KNIGHT:6,chess.BISHOP:6,chess.ROOK:8,
-                     chess.QUEEN:10,chess.KING:0}[piece]*chess.popcount(board.attacks_mask(square)&zone)
+        hits=attack(square)&zone
+        if hits:
+            pressure += ATTACK_WEIGHTS[board.piece_type_at(square)]*chess.popcount(hits)
     return -((shelter+pressure)*phase//12)
 
 
@@ -143,17 +150,19 @@ def relative_terms(board, color):
     denominator floor, so tiny endgame counts don't dominate. Time, pawn
     structure and king safety are direct signed differences in useful units.
     """
-    own=sum(len(board.pieces(p,color))*v for p,v in VALUES.items())
-    enemy=sum(len(board.pieces(p,not color))*v for p,v in VALUES.items())
+    own=sum(chess.popcount(board.pieces_mask(p,color))*v for p,v in VALUES.items())
+    enemy=sum(chess.popcount(board.pieces_mask(p,not color))*v for p,v in VALUES.items())
     delta=own-enemy
-    phase=phase_of(board,color)+phase_of(board,not color)
-    space,other_space=space_count(board,color),space_count(board,not color)
+    own_phase,enemy_phase=phase_of(board,color),phase_of(board,not color)
+    phase=own_phase+enemy_phase
+    attacks={sq:board.attacks_mask(sq) for sq in chess.scan_forward(board.occupied)}
+    space,other_space=space_count(board,color,attacks),space_count(board,not color,attacks)
     return dict(
         force=delta+round(100*delta/(own+enemy+100)),
         time=round(7*(development_count(board,color)-development_count(board,not color))*phase/24),
         space=round(100*(space-other_space)/(space+other_space+12)),
         pawn_structure=pawn_structure_score(board,color)-pawn_structure_score(board,not color),
-        king_safety=king_safety(board,color)-king_safety(board,not color),
+        king_safety=king_safety(board,color,attacks,enemy_phase)-king_safety(board,not color,attacks,own_phase),
     )
 
 
@@ -179,12 +188,33 @@ class Result:
 
 
 class Search:
-    def __init__(self, mode='four-elements', max_depth=8, nodes=None, seconds=None, stop=None):
+    def __init__(self, mode='four-elements', max_depth=8, nodes=None, seconds=None, stop=None, cache=True):
         if mode not in MODES: raise ValueError(mode)
         self.mode, self.max_depth, self.node_limit = mode,max_depth,nodes
         self.deadline = time.monotonic()+seconds if seconds is not None else float('inf')
         self.stop = stop or threading.Event()
         self.nodes = 0
+        self.cache = cache
+        self.evaluation_cache = {}
+        self.preferred_moves = {}
+
+    @staticmethod
+    def position_key(board):
+        # Every input to the static evaluator is represented here. Castling
+        # and en passant state are added separately to move-ordering keys.
+        return (board.pawns,board.knights,board.bishops,board.rooks,board.queens,
+                board.kings,board.occupied_co[chess.WHITE],board.occupied_co[chess.BLACK],board.turn)
+
+    def static_score(self,board):
+        if not self.cache:
+            return evaluate(board,self.mode)
+        key=self.position_key(board)
+        value=self.evaluation_cache.get(key)
+        if value is None:
+            value=evaluate(board,self.mode)
+            if len(self.evaluation_cache)<CACHE_LIMIT:
+                self.evaluation_cache[key]=value
+        return value
 
     def tick(self):
         if self.stop.is_set() or (self.node_limit is not None and self.nodes>=self.node_limit) or time.monotonic()>=self.deadline:
@@ -203,27 +233,34 @@ class Search:
     def negamax(self, board, depth, alpha, beta, ply):
         self.tick()
         # The position is terminal before any static evaluator is called.
-        moves = self.moves(board) if depth else None
+        # Cache move ordering, not minimax scores: repetition and the
+        # fifty-move rule depend on game history, which is checked normally.
+        key = self.position_key(board)+(board.castling_rights,board.ep_square) if depth and self.cache else None
+        moves = self.moves(board,self.preferred_moves.get(key)) if depth else None
         if not (moves if moves is not None else any(board.legal_moves)):
             return -MATE+ply if board.is_check() else 0
         if board.is_insufficient_material() or board.halfmove_clock>=100 or (board.halfmove_clock>=8 and board.is_repetition(3)):
             return 0
         if depth==0:
-            return evaluate(board,self.mode)
+            return self.static_score(board)
         best=-MATE
+        best_move=None
         for move in moves:
             board.push(move)
             try: score=-self.negamax(board,depth-1,-beta,-alpha,ply+1)
             finally: board.pop()
-            best=max(best,score)
+            if best_move is None or score>best:
+                best,best_move=score,move
             alpha=max(alpha,score)
             if alpha>=beta: break
+        if key is not None and best_move is not None and (key in self.preferred_moves or len(self.preferred_moves)<CACHE_LIMIT):
+            self.preferred_moves[key]=best_move
         return best
 
     def run(self, board, info=None):
         moves=self.moves(board)
         if not moves: return Result(None,-MATE if board.is_check() else 0,0,0)
-        result=Result(moves[0],evaluate(board,self.mode),0,0)
+        result=Result(moves[0],self.static_score(board),0,0)
         for depth in range(1,self.max_depth+1):
             try:
                 alpha=-MATE

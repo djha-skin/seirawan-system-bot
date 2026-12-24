@@ -80,4 +80,28 @@ class EngineTests(unittest.TestCase):
     def test_new_mode_search_legal(self):
         b=chess.Board();r=Search('five-elements',8,nodes=200).run(b)
         self.assertIn(r.move,b.legal_moves);self.assertLessEqual(r.nodes,200)
+    def test_cache_does_not_change_completed_minimax_score(self):
+        b=chess.Board()
+        for move in ('e4','e5','Nf3','Nc6','Bb5'):
+            b.push_san(move)
+        for mode in MODES:
+            a=Search(mode,max_depth=3,cache=False).run(b)
+            z=Search(mode,max_depth=3,cache=True).run(b)
+            self.assertEqual((a.depth,a.score),(z.depth,z.score))
+            self.assertIn(z.move,b.legal_moves)
+    def test_static_cache_ignores_only_non_evaluation_state(self):
+        b=chess.Board();s=Search('five-elements')
+        expected=s.static_score(b)
+        b.halfmove_clock=3;b.fullmove_number=5
+        self.assertEqual(s.static_score(b),expected)
+        self.assertEqual(len(s.evaluation_cache),1)
+        b.push_san('Nf3');self.assertEqual(s.static_score(b),evaluate(b,'five-elements'))
+        self.assertEqual(len(s.evaluation_cache),2)
+    def test_terminal_draw_checked_before_cache(self):
+        b=chess.Board()
+        for move in ('Nf3','Nf6','Ng1','Ng8')*2:
+            b.push_san(move)
+        s=Search('five-elements')
+        s.static_score(b)
+        self.assertEqual(s.negamax(b,2,-MATE,MATE,0),0)
 if __name__=='__main__': unittest.main()
