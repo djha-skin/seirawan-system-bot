@@ -181,3 +181,45 @@ ceiling, bridge first-move timeout and 20-ms search reserve remain in force.
 For 5+3, nominal ceilings are 12.197 s, 7.760 s, 5.380 s, and 4.190 s on
 moves 1, 20, 40 and 60; they converge smoothly towards 3 s. This time policy
 does not change the evaluation. The Python reference uses the same formula.
+
+## v0.7.0: a small optional opening repertoire
+
+Set the Rust UCI option `OwnBook=true` (default false) to use a local,
+deterministically ordered repertoire of 29 standard opening lines up to
+12 plies. Its source is the [Lichess chess-openings CC0 dataset](https://github.com/lichess-org/chess-openings),
+pinned at commit `48a8c0e733facfdc9a3723fe882e51ec28014074`. The lines are
+curated for conventional opening development, not ranked by win percentage;
+the actual selected legal moves are in `src/openings.tsv`. They cover the
+Italian, Ruy Lopez, Scotch, Four Knights, Petroff, Sicilian, French,
+Caro-Kann, Scandinavian, Queen's Gambit, London, Indian defenses, English,
+and Réti among others. There is no live opening-database lookup.
+
+While in book, the engine immediately returns a verified legal move.
+The first position without a matching book entry ends book use for that
+game permanently, starting the geometric clock at search move one with
+the actual remaining clock (including saved increments) as its base.
+If no current clock is supplied, fall back to the configured initial time
+or first observed clock. Subsequent moves use that same anchor, rather
+than resetting the time budget. The existing actual-clock safety reserve
+and explicit ceilings still apply. `ucinewgame` resets the opening state.
+Explicit depth/node/infinite analysis bypasses the book, and turning the
+option off preserves v0.6.0's previous clock policy. No changes are made
+to the Seirawan evaluation or transposition search.
+
+The Lichess bridge keeps its own online and Polyglot books disabled; it
+sets the Rust engine's local `OwnBook: true` option. The UCI smoke test
+checks legal book play, cancellation of book use on deviation, and the
+deferred clock's real remaining-time anchor.
+
+```sh
+cargo test --locked
+cargo build --release --locked
+.venv/bin/python book_benchmark.py --out results/book-v070/smoke.json
+```
+
+On the Pi the six white book moves in the Italian line were returned in
+1.31–14.38 ms apiece (including the UCI new-game handshake). With a
+simulated 317 seconds remaining entering move seven of a 5+3 game, the
+first searched move received a 12.718-second ceiling, and the next received
+12.387 seconds from the same anchor. The search was capped at depth one for
+this fast protocol test, not as a measure of production playing strength.

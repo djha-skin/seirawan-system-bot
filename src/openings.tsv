@@ -1,0 +1,31 @@
+# Selected standard openings from Lichess chess-openings CC0: 48a8c0e733facfdc9a3723fe882e51ec28014074
+# Priority is the listed order, not historical win percentages. Maximum 12 plies.
+C54 Italian Game: Classical Variation, Giuoco Pianissimo	e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 e1g1 g8f6 d2d3 d7d6 c2c3 e8g8
+C54 Italian Game: Classical Variation, Giuoco Pianissimo	e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6 b1d2 e8g8
+C50 Italian Game: Giuoco Pianissimo	e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5 b1c3 d7d6 d2d3
+C78 Ruy Lopez: Morphy Defense	e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 b7b5 a4b3 d7d6
+C45 Scotch Game: Classical Variation	e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 f8c5
+C49 Four Knights Game: Spanish Variation	e2e4 e7e5 g1f3 b8c6 b1c3 g8f6 f1b5 f8b4 e1g1 e8g8 d2d3 b4c3
+C42 Petrov's Defense: Classical Attack	e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4
+C41 Philidor Defense	e2e4 e7e5 g1f3 d7d6 f1c4 f8e7
+C26 Vienna Game: Falkbeer Variation	e2e4 e7e5 b1c3 g8f6
+C24 Bishop's Opening: Vienna Hybrid	e2e4 e7e5 f1c4 g8f6 d2d3 b8c6 b1c3
+B95 Sicilian Defense: Najdorf Variation	e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1g5 e7e6
+B33 Sicilian Defense: Open	e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6
+C14 French Defense: Classical Variation	e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7
+C02 French Defense: Advance Variation	e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3 b8c6
+B19 Caro-Kann Defense: Classical Variation	e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 c8f5 e4g3 f5g6 h2h4 h7h6
+B01 Scandinavian Defense: Classical Variation	e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6 g1f3 c8f5
+B08 Pirc Defense: Classical Variation	e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 g1f3 f8g7
+B04 Alekhine Defense: Modern Variation	e2e4 g8f6 e4e5 f6d5 d2d4 d7d6 g1f3
+D53 Queen's Gambit Declined	d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 g1f3
+D60 Queen's Gambit Declined: Orthodox Defense	d2d4 g8f6 c2c4 e7e6 g1f3 d7d5 b1c3 f8e7 c1g5 e8g8 e2e3 b8d7
+D26 Queen's Gambit Accepted: Classical Defense	d2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6 f1c4 c7c5
+D11 Slav Defense: Modern Line	d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 g2g3 c8g4 f1g2 e7e6 e1g1
+D02 Queen's Pawn Game: London System	d2d4 d7d5 g1f3 g8f6 c1f4 c7c5 e2e3 b8c6 b1d2
+D00 Queen's Pawn Game: Accelerated London System, Steinitz Countergambit	d2d4 d7d5 c1f4 c7c5
+E32 Nimzo-Indian Defense: Classical Variation	d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 d1c2
+E70 King's Indian Defense: Normal Variation	d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6
+A28 English Opening: King's English Variation, Four Knights Variation	c2c4 e7e5 b1c3 g8f6 g1f3 b8c6 d2d4 e5d4 f3d4 f8b4 c1g5 h7h6
+A12 Réti Opening: Anglo-Slav Variation, Bogoljubow Variation	g1f3 d7d5 c2c4 c7c6 b2b3 c8f5 c1b2
+A12 Réti Opening: Anglo-Slav Variation, Bled Variation	g1f3 d7d5 b2b3 g8f6 c1b2 g7g6 c2c4 c7c6

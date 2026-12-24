@@ -1,6 +1,7 @@
 use cozy_chess::util::parse_uci_move;
 use cozy_chess::{Board, Color};
 use seirawan_system::{
+    book::{Book, DeferredClock},
     clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
     eval::{evaluate, Mode},
     search::{uci_move, Search, SearchResult, MATE},
@@ -88,6 +89,9 @@ fn main() {
     let mut hist = vec![b.clone()];
     let mut worker: Option<JoinHandle<()>> = None;
     let mut stop = Arc::new(AtomicBool::new(false));
+    let mut own_book = false;
+    let book = Book::new();
+    let mut opening_clock = DeferredClock::default();
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -109,6 +113,7 @@ fn main() {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
                 emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements",default_mode));
+                emit("option name OwnBook type check default false");
                 emit("option name Hash type spin default 16 min 0 max 128");
                 emit("option name Threads type spin default 1 min 1 max 64");
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
@@ -137,6 +142,15 @@ fn main() {
                                         }
                                     }
                                     mode = m;
+                                }
+                            }
+                            "OwnBook" => {
+                                if val == "true" || val == "false" {
+                                    let enabled = val == "true";
+                                    if own_book != enabled {
+                                        opening_clock = DeferredClock::default();
+                                    }
+                                    own_book = enabled;
                                 }
                             }
                             "Hash" => {
@@ -201,6 +215,7 @@ fn main() {
                 b = Board::default();
                 hist = vec![b.clone()];
                 observed = None;
+                opening_clock = DeferredClock::default();
                 if let Some(t) = &table {
                     t.clear();
                 }
@@ -226,22 +241,36 @@ fn main() {
                 if observed.is_none() {
                     observed = remaining;
                 }
-                let base = initial.or(observed);
+                let initial_base = initial.or(observed);
                 let increment = value(&t, &format!("{}inc", prefix)).or(inc).unwrap_or(0);
                 let explicit = value(&t, "movetime");
                 let nodes = value(&t, "nodes");
                 let requested_depth = value(&t, "depth");
+                // Explicit depth/node/infinite analysis always uses the real engine.
+                let timed_game = nodes.is_none()
+                    && requested_depth.is_none()
+                    && !t.contains(&"infinite")
+                    && !t.contains(&"ponder")
+                    && !t.contains(&"searchmoves");
+                if own_book && timed_game && !opening_clock.started() {
+                    if let Some((mv, name)) = book.lookup(&b) {
+                        emit(&format!(
+                            "info string opening book {}; clock decay deferred",
+                            name
+                        ));
+                        emit(&format!("bestmove {}", uci_move(&b, mv)));
+                        continue;
+                    }
+                }
+                let (base, decay_move) = if own_book && timed_game {
+                    opening_clock.start_or_continue(b.fullmove_number(), remaining, initial_base)
+                } else {
+                    (initial_base, b.fullmove_number())
+                };
                 let maxdepth = requested_depth
                     .map(|x| (x as usize).clamp(1, depth))
                     .unwrap_or(depth);
-                let ms = clock_budget_ms(
-                    base,
-                    increment,
-                    b.fullmove_number(),
-                    remaining,
-                    cap,
-                    explicit,
-                );
+                let ms = clock_budget_ms(base, increment, decay_move, remaining, cap, explicit);
                 let time = if (nodes.is_some() || requested_depth.is_some())
                     && explicit.is_none()
                     && remaining.is_none()
@@ -252,11 +281,12 @@ fn main() {
                 };
                 if time.is_some() {
                     emit(&format!(
-                        "info string clock budget {} ms; move {}; base {} ms; increment {} ms",
+                        "info string clock budget {} ms; move {}; base {} ms; increment {} ms; search move {}",
                         ms,
                         b.fullmove_number(),
                         base.unwrap_or(0),
-                        increment
+                        increment,
+                        decay_move
                     ));
                 }
                 stop = Arc::new(AtomicBool::new(false));
