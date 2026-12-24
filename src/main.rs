@@ -88,6 +88,7 @@ fn main() {
     let mut worker: Option<JoinHandle<()>> = None;
     let mut stop = Arc::new(AtomicBool::new(false));
     let mut depth = 12usize;
+    let mut threads = 1usize;
     let mut cap = DEFAULT_TIME_MS;
     let mut initial: Option<u64> = None;
     let mut observed: Option<u64> = None;
@@ -106,6 +107,7 @@ fn main() {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
                 emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements",default_mode));
+                emit("option name Threads type spin default 1 min 1 max 64");
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
                 emit("option name Quiescence type check default true");
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
@@ -127,6 +129,11 @@ fn main() {
                             "EvalMode" => {
                                 if let Some(m) = Mode::parse(&val) {
                                     mode = m;
+                                }
+                            }
+                            "Threads" => {
+                                if let Ok(x) = val.parse::<usize>() {
+                                    threads = x.clamp(1, 64);
                                 }
                             }
                             "MaxDepth" => {
@@ -234,7 +241,8 @@ fn main() {
                 let current_mode = mode;
                 let qq = q;
                 worker = Some(thread::spawn(move || {
-                    let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true);
+                    let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true)
+                        .with_threads(threads);
                     let r = s.run(&p, &h, |r| {
                         if let Some(m) = r.mv {
                             emit(&format!(

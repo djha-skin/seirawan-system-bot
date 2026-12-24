@@ -5,9 +5,10 @@ use cozy_chess::{Board, Color, Move, Piece};
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering},
         Arc,
     },
+    thread,
     time::{Duration, Instant},
 };
 pub const MATE: i32 = 100000;
@@ -120,6 +121,8 @@ pub struct Search {
     mode: Mode,
     max_depth: usize,
     node_limit: Option<u64>,
+    shared_nodes: Option<Arc<AtomicU64>>,
+    threads: usize,
     deadline: Option<Instant>,
     stop: Arc<AtomicBool>,
     quiescence: bool,
@@ -145,6 +148,8 @@ impl Search {
             mode,
             max_depth,
             node_limit: nodes,
+            shared_nodes: None,
+            threads: 1,
             deadline: seconds.map(|s| Instant::now() + s),
             stop,
             quiescence,
@@ -157,12 +162,24 @@ impl Search {
             history: HashMap::new(),
         }
     }
+    /// Total search workers, including the calling search thread.
+    pub fn with_threads(mut self, threads: usize) -> Self {
+        self.threads = threads.clamp(1, 64);
+        self
+    }
     fn tick(&mut self) -> Result<(), Stopped> {
         if self.stop.load(Ordering::Relaxed)
-            || self.node_limit.is_some_and(|n| self.nodes >= n)
+            || (self.shared_nodes.is_none() && self.node_limit.is_some_and(|n| self.nodes >= n))
             || self.deadline.is_some_and(|d| Instant::now() >= d)
         {
             return Err(Stopped);
+        }
+        if let (Some(counter), Some(limit)) = (&self.shared_nodes, self.node_limit) {
+            counter
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                    (n < limit).then(|| n + 1)
+                })
+                .map_err(|_| Stopped)?;
         }
         self.nodes += 1;
         Ok(())
@@ -369,12 +386,146 @@ impl Search {
         }
         Ok(best)
     }
+    // Each worker keeps its evaluation cache and move-ordering heuristics
+    // across iterative-deepening rounds. Only root alpha and work allocation
+    // are shared, so recursive searches need no cache locks.
+    fn root_jobs(
+        &mut self,
+        moves: &[Candidate],
+        history: &[Board],
+        depth: usize,
+        next: &AtomicUsize,
+        alpha: &AtomicI32,
+    ) -> Result<Vec<(usize, i32)>, Stopped> {
+        let mut hist = history.to_vec();
+        let mut scores = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(m) = moves.get(i) else {
+                return Ok(scores);
+            };
+            // Search one point below the shared best so a tied move is exact,
+            // not merely an upper bound. Preserve root ordering on exact ties.
+            let bound = (alpha.load(Ordering::Relaxed) - 1).max(-MATE);
+            hist.push(m.child.clone());
+            let score = self.negamax(&m.child, &mut hist, depth - 1, -MATE, -bound, 1);
+            hist.pop();
+            let score = -score?;
+            alpha.fetch_max(score, Ordering::Relaxed);
+            scores.push((i, score));
+        }
+    }
+    fn run_parallel<F: FnMut(SearchResult)>(
+        &mut self,
+        b: &Board,
+        history: &[Board],
+        mut info: F,
+    ) -> SearchResult {
+        let mut hist = history.to_vec();
+        if hist.last() != Some(b) {
+            hist.push(b.clone());
+        }
+        let first = self.ordered(b, None, 0, false);
+        if first.is_empty() {
+            return SearchResult {
+                mv: None,
+                score: if b.checkers().is_empty() { 0 } else { -MATE },
+                depth: 0,
+                nodes: 0,
+                qnodes: 0,
+            };
+        }
+        let mut result = SearchResult {
+            mv: Some(first[0].mv),
+            score: self.static_score(b),
+            depth: 0,
+            nodes: 0,
+            qnodes: 0,
+        };
+        self.shared_nodes = self.node_limit.map(|_| Arc::new(AtomicU64::new(0)));
+        let mut workers: Vec<_> = (1..self.threads.min(first.len()))
+            .map(|_| {
+                let mut worker = Search::new(
+                    self.mode,
+                    self.max_depth,
+                    self.node_limit,
+                    None,
+                    Arc::clone(&self.stop),
+                    self.quiescence,
+                    self.cache,
+                );
+                worker.deadline = self.deadline;
+                worker.shared_nodes = self.shared_nodes.clone();
+                worker
+            })
+            .collect();
+        for depth in 1..=self.max_depth {
+            let moves = self.ordered(b, result.mv, 0, false);
+            // Young brothers wait: establish an exact PV score first.
+            hist.push(moves[0].child.clone());
+            let first_score = self.negamax(&moves[0].child, &mut hist, depth - 1, -MATE, MATE, 1);
+            hist.pop();
+            let Ok(first_score) = first_score else {
+                break;
+            };
+            let first_score = -first_score;
+            let next = AtomicUsize::new(1);
+            let alpha = AtomicI32::new(first_score);
+            let scores = thread::scope(|scope| {
+                let mut jobs = Vec::new();
+                for worker in &mut workers {
+                    let (moves, hist, next, alpha) = (&moves, &hist, &next, &alpha);
+                    jobs.push(
+                        scope.spawn(move || worker.root_jobs(moves, hist, depth, next, alpha)),
+                    );
+                }
+                let own = self.root_jobs(&moves, &hist, depth, &next, &alpha);
+                let mut all = own;
+                for job in jobs {
+                    match (all.as_mut(), job.join().expect("root worker panicked")) {
+                        (Ok(a), Ok(mut scores)) => a.append(&mut scores),
+                        (_, Err(e)) => all = Err(e),
+                        _ => {}
+                    }
+                }
+                all
+            });
+            let Ok(scores) = scores else {
+                break;
+            };
+            let mut best = (0, first_score);
+            for (i, score) in scores {
+                if score > best.1 || (score == best.1 && i < best.0) {
+                    best = (i, score);
+                }
+            }
+            result = SearchResult {
+                mv: Some(moves[best.0].mv),
+                score: best.1,
+                depth,
+                nodes: self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>(),
+                qnodes: self.qnodes + workers.iter().map(|w| w.qnodes).sum::<u64>(),
+            };
+            info(result);
+            if best.1.abs() > MATE - 1000 {
+                break;
+            }
+        }
+        self.nodes += workers.iter().map(|w| w.nodes).sum::<u64>();
+        self.qnodes += workers.iter().map(|w| w.qnodes).sum::<u64>();
+        result.nodes = self.nodes;
+        result.qnodes = self.qnodes;
+        result
+    }
     pub fn run<F: FnMut(SearchResult)>(
         &mut self,
         b: &Board,
         history: &[Board],
         mut info: F,
     ) -> SearchResult {
+        if self.threads > 1 {
+            return self.run_parallel(b, history, info);
+        }
         let mut hist = history.to_vec();
         if hist.last() != Some(b) {
             hist.push(b.clone());
@@ -470,6 +621,60 @@ mod tests {
         let mut c = b.clone();
         c.play_unchecked(r.mv.unwrap());
         assert!(!c.generate_moves(|_| true) && !c.checkers().is_empty());
+    }
+    #[test]
+    fn parallel_matches_serial() {
+        let positions = [
+            Board::default(),
+            "6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1".parse().unwrap(),
+            "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1".parse().unwrap(),
+        ];
+        for b in positions {
+            let serial = search(&b, 4, None, true);
+            for threads in [2, 3, 4] {
+                let parallel = Search::new(
+                    Mode::Material,
+                    4,
+                    None,
+                    None,
+                    Arc::new(AtomicBool::new(false)),
+                    true,
+                    true,
+                )
+                .with_threads(threads)
+                .run(&b, &[], |_| {});
+                assert_eq!(
+                    (parallel.score, parallel.mv, parallel.depth),
+                    (serial.score, serial.mv, serial.depth)
+                );
+            }
+        }
+    }
+    #[test]
+    fn parallel_respects_shared_node_limit_and_stop() {
+        let b = Board::default();
+        for threads in [2, 3, 4] {
+            let stop = Arc::new(AtomicBool::new(false));
+            let r = Search::new(
+                Mode::Five,
+                8,
+                Some(1000),
+                None,
+                Arc::clone(&stop),
+                true,
+                true,
+            )
+            .with_threads(threads)
+            .run(&b, &[], |_| {});
+            assert_eq!(r.nodes, 1000);
+            assert!(b.is_legal(r.mv.unwrap()));
+            stop.store(true, Ordering::Relaxed);
+            let r = Search::new(Mode::Five, 8, None, None, stop, true, true)
+                .with_threads(threads)
+                .run(&b, &[], |_| {});
+            assert_eq!(r.nodes, 0);
+            assert!(b.is_legal(r.mv.unwrap()));
+        }
     }
     #[test]
     fn repetition() {

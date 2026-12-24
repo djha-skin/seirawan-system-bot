@@ -94,3 +94,46 @@ The Rust engine defaults to `EvalMode=five-elements`, `Quiescence=true`, and a m
 cargo test --locked
 .venv/bin/python rust_benchmark.py --seconds 2.5 --out results/rust-port/paired.json
 ```
+
+## v0.5.0: parallel root search
+
+Rust supports the UCI spin option `Threads` (default 1, range 1–64).
+One worker retains the original serial search. With multiple workers, each
+iterative-deepening round searches the previous best move first, then divides
+remaining root moves among the search workers, including the original search
+thread. Workers share a monotonically increasing root alpha, common clock
+deadline, cancellation flag, and (when supplied) an atomic total node budget.
+Each has private bounded evaluation and move-ordering caches. Exact root ties
+retain the original root ordering; incomplete rounds are discarded. The
+five-element evaluation, quiescence, rules, and clock allocation are unchanged.
+Scheduling can change the number of searched nodes and the completed depth.
+
+On the four-core Raspberry Pi, the Lichess deployment sets `Threads: 3` and
+restricts the full bridge process tree to three logical CPUs (e.g. Linux
+`taskset -c 0-2`) with one simultaneous game. This leaves a CPU available
+for the host rather than parallelizing all the way to four cores.
+
+Reproduce the paired speed and correctness checks:
+
+```sh
+cargo test --locked
+cargo build --release --locked
+.venv/bin/python parallel_benchmark.py --seconds 2.5 --threads 1 2 3 --out results/parallel-v050/paired.json
+```
+
+In a seven-position paired benchmark on the Pi, with 2.5 seconds per move
+and the three-CPU affinity described above, the completed normal search depths
+were:
+
+| Workers | Completed depths | Median | Sum of completed-iteration nodes |
+| --- | --- | --- | --- |
+| 1 | 7, 6, 5, 5, 5, 6, 12 | 6 | 2,271,978 |
+| 2 | 7, 6, 5, 6, 6, 6, 12 | 6 | 4,666,261 |
+| 3 | 7, 6, 6, 6, 6, 6, 12 | 6 | 6,723,480 |
+
+Three workers reached one extra ply in three positions, with none losing
+depth; the last position reached the configured depth cap in 0.423 s
+versus 0.532 s serial. Every depth-three score and selected move matched
+across all three configurations. The node counts exclude unfinished
+iterations and include potentially redundant parallel work; they are not
+a raw throughput or Elo estimate. Thread scheduling can vary results.
