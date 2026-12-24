@@ -180,6 +180,75 @@ def evaluate(board,mode):
     return sum(a[k]-b[k] for k in a)
 
 
+class CheckDetector:
+    """Exact checks for legal standard moves, reusing king rays per node.
+
+    Most moves cannot give check: a direct check must land on an appropriate
+    king attack ray/mask; a discovered check must move the first friendly
+    blocker on a ray with our slider behind it. Only those rare discovered or
+    blocked direct checks need hypothetical occupancy. Special two-piece moves
+    use python-chess's reference method.
+    """
+    def __init__(self,board):
+        self.board=board
+        self.color=board.turn
+        self.king=board.king(not self.color)
+        self.discovered=0
+        if self.king is None:
+            return
+        k=self.king
+        self.own=board.occupied_co[self.color]
+        self.rooks=(board.rooks|board.queens)&self.own
+        self.bishops=(board.bishops|board.queens)&self.own
+        self.orth,self.diag=self.rays(board.occupied)
+        self.orth_empty,self.diag_empty=self.rays(0)
+        self.visible=self.orth|self.diag
+        self.pawn=chess.BB_PAWN_ATTACKS[not self.color][k]
+        self.knight=chess.BB_KNIGHT_ATTACKS[k]
+        self.king_mask=chess.BB_KING_ATTACKS[k]
+        for square in chess.scan_forward(self.visible&self.own):
+            origin=chess.BB_SQUARES[square]
+            orth,diag=self.rays(board.occupied&~origin)
+            if (orth&self.rooks&~origin) or (diag&self.bishops&~origin):
+                self.discovered|=origin
+    def rays(self,occupied):
+        k=self.king
+        return (chess.BB_RANK_ATTACKS[k][chess.BB_RANK_MASKS[k]&occupied]|
+                chess.BB_FILE_ATTACKS[k][chess.BB_FILE_MASKS[k]&occupied],
+                chess.BB_DIAG_ATTACKS[k][chess.BB_DIAG_MASKS[k]&occupied])
+    def checks(self,move,piece=None):
+        if self.king is None:
+            return False
+        b=self.board
+        piece=b.piece_type_at(move.from_square) if piece is None else piece
+        if (piece==chess.KING and b.is_castling(move)) or (piece==chess.PAWN and b.is_en_passant(move)):
+            return b.gives_check(move)
+        origin=chess.BB_SQUARES[move.from_square]
+        dest=chess.BB_SQUARES[move.to_square]
+        piece=move.promotion or piece
+        if piece==chess.PAWN: direct=self.pawn; empty=direct
+        elif piece==chess.KNIGHT: direct=self.knight; empty=direct
+        elif piece==chess.BISHOP: direct=self.diag; empty=self.diag_empty
+        elif piece==chess.ROOK: direct=self.orth; empty=self.orth_empty
+        elif piece==chess.QUEEN: direct=self.visible; empty=self.orth_empty|self.diag_empty
+        else: direct=self.king_mask; empty=direct
+        if direct&dest:
+            return True
+        # The moving piece might itself unblock its direct ray, or uncover
+        # another piece. Re-test only when that is geometrically possible.
+        if not (self.discovered&origin or (self.visible&origin and empty&dest)):
+            return False
+        orth,diag=self.rays((b.occupied&~origin)|dest)
+        if (orth&self.rooks&~origin) or (diag&self.bishops&~origin):
+            return True
+        return bool((orth if piece==chess.ROOK else diag if piece==chess.BISHOP else orth|diag if piece==chess.QUEEN else 0)&dest)
+
+
+def gives_check_fast(board,move):
+    """Convenient exact detector for a single legal move."""
+    return CheckDetector(board).checks(move)
+
+
 class SearchStopped(Exception): pass
 
 
@@ -228,19 +297,22 @@ class Search:
         self.nodes += 1
 
     def moves(self,board,prefer=None,ply=0):
-        """Previously preferred move, captures/promotions, killers, history.
+        """Previously preferred move, checks, captures/promotions, killers, history.
 
         Cutoff knowledge changes only ordering, never the positional score.
         """
         killers=self.killers.get(ply,()) if self.cache else ()
         color=board.turn
+        detector=CheckDetector(board)
         def priority(m):
             victim = chess.PAWN if board.is_en_passant(m) else board.piece_type_at(m.to_square)
-            capture = (10*VALUES[victim]-VALUES[board.piece_type_at(m.from_square)]) if victim else 0
-            tactical=bool(victim or m.promotion)
+            piece=board.piece_type_at(m.from_square)
+            capture = (10*VALUES[victim]-VALUES[piece]) if victim else 0
+            checking=detector.checks(m,piece)
+            tactical=bool(checking or victim or m.promotion)
             killer=(len(killers)-killers.index(m)) if not tactical and m in killers else 0
             history=self.history.get((color,m),0) if self.cache and not tactical else 0
-            return (m==prefer,tactical,capture+VALUES.get(m.promotion,0),killer,history,m.uci())
+            return (m==prefer,checking,tactical,capture+VALUES.get(m.promotion,0),killer,history,m.uci())
         return sorted(board.legal_moves,key=priority,reverse=True)
 
     def remember_cutoff(self,board,move,ply,depth):

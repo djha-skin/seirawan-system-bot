@@ -1,6 +1,6 @@
 import unittest, threading
 import chess
-from engine import Search, evaluate, terms, relative_terms, space_count, development_count, king_safety, clock_budget_ms, MATE, MODES
+from engine import Search, evaluate, terms, relative_terms, space_count, development_count, king_safety, clock_budget_ms, gives_check_fast, MATE, MODES
 
 class EngineTests(unittest.TestCase):
     def test_initial_symmetry(self):
@@ -136,5 +136,28 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(s.history[(chess.WHITE,m)],9)
     def test_captures_before_killer_quiet(self):
         b=chess.Board('4k3/8/8/8/3q4/8/3R4/4K3 w - - 0 1');s=Search();m=chess.Move.from_uci('d2d1');s.remember_cutoff(b,m,1,2)
-        self.assertEqual(s.moves(b,ply=1)[0].uci(),'d2d4')
+        order=s.moves(b,ply=1)
+        self.assertLess(order.index(chess.Move.from_uci('d2d4')),order.index(m))
+    def test_checks_ordered_first_both_colors(self):
+        b=chess.Board('4k3/8/8/8/3q4/8/3R4/4K3 w - - 0 1')
+        for pos in (b,b.mirror()):
+            s=Search('five-elements');ordered=s.moves(pos)
+            checks=[m for m in ordered if pos.gives_check(m)]
+            self.assertTrue(checks)
+            self.assertEqual(ordered[:len(checks)],checks)
+            quiet=next(m for m in ordered if not pos.gives_check(m))
+            self.assertEqual(s.moves(pos,prefer=quiet)[0],quiet)
+    def test_fast_check_detection_special_moves(self):
+        positions=(('4k3/8/8/8/8/4B3/4R3/4K3 w - - 0 1','e3d4'),
+                   ('5k2/8/8/8/8/8/8/4K2R w K - 0 1','e1g1'),
+                   ('8/8/8/k2pP2R/8/8/8/4K3 w - d6 0 1','e5d6'),
+                   ('7k/P7/8/8/8/8/8/4K3 w - - 0 1','a7a8q'))
+        for fen,uci in positions:
+            b=chess.Board(fen);m=chess.Move.from_uci(uci)
+            self.assertIn(m,b.legal_moves);self.assertTrue(b.gives_check(m));self.assertTrue(gives_check_fast(b,m))
+            for pos in (b,b.mirror()):
+                before=pos.fen()
+                for move in pos.legal_moves:
+                    self.assertEqual(gives_check_fast(pos,move),pos.gives_check(move),(pos.fen(),move))
+                self.assertEqual(pos.fen(),before)
 if __name__=='__main__': unittest.main()

@@ -56,3 +56,7 @@ git show 1e7ac98:engine.py > results/clock-order/original.py
 ```
 
 In the six-position comparison, completed depth at 2.5 seconds was unchanged for all six positions, with the cutoff ordering visiting slightly fewer nodes per second (about 3,697 vs 3,828). With the new 5+3 clock ceiling, the completed depths were 5, 4, 4, 4, 4, and 8 instead of 4, 4, 4, 3, 3, and 8: three positions gained one ply. This is a small depth/throughput benchmark, not a measured Elo gain.
+
+### Check-first ordering
+
+Previous-best moves remain first, then checking moves for either side, then other captures/promotions, then killer and history-ordered quiet moves. The check detector reuses attack rays from the opposing king and handles discovered checks; it defers to python-chess for castling and en passant. It matched the python-chess reference on 31,320 legal moves (1,996 checks), plus explicit mirrored special-move tests, while the prepared detector took 0.124 s versus 0.938 s for the reference on that sample. The six-position 2.5-second benchmark against v0.2.0 retained the same completed depths (median four) and identical depth-three minimax scores; depth-three nodes were 11,524 versus 11,592, with about 8% lower raw nodes/sec. Ordering checks early alone cannot remove the horizon effect.
