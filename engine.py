@@ -19,6 +19,10 @@ PASSED_MASKS = {color: tuple(
     for s in chess.SQUARES) for color in chess.COLORS}
 ATTACK_WEIGHTS = {chess.PAWN:4,chess.KNIGHT:6,chess.BISHOP:6,chess.ROOK:8,chess.QUEEN:10,chess.KING:0}
 CACHE_LIMIT = 32768
+DEFAULT_TIME_MS = 60000
+DEFAULT_UNTIMED_MS = 2000
+CLOCK_RESERVE_MS = 120
+SEARCH_RESERVE_MS = 20
 
 
 
@@ -197,6 +201,8 @@ class Search:
         self.cache = cache
         self.evaluation_cache = {}
         self.preferred_moves = {}
+        self.killers = {}
+        self.history = {}
 
     @staticmethod
     def position_key(board):
@@ -221,14 +227,29 @@ class Search:
             raise SearchStopped
         self.nodes += 1
 
-    @staticmethod
-    def moves(board, prefer=None):
+    def moves(self,board,prefer=None,ply=0):
+        """Previously preferred move, captures/promotions, killers, history.
+
+        Cutoff knowledge changes only ordering, never the positional score.
+        """
+        killers=self.killers.get(ply,()) if self.cache else ()
+        color=board.turn
         def priority(m):
             victim = chess.PAWN if board.is_en_passant(m) else board.piece_type_at(m.to_square)
-            attacker = board.piece_type_at(m.from_square)
-            capture = (10*VALUES[victim]-VALUES[attacker]) if victim else 0
-            return (m==prefer, bool(victim or m.promotion), capture+VALUES.get(m.promotion,0), m.uci())
+            capture = (10*VALUES[victim]-VALUES[board.piece_type_at(m.from_square)]) if victim else 0
+            tactical=bool(victim or m.promotion)
+            killer=(len(killers)-killers.index(m)) if not tactical and m in killers else 0
+            history=self.history.get((color,m),0) if self.cache and not tactical else 0
+            return (m==prefer,tactical,capture+VALUES.get(m.promotion,0),killer,history,m.uci())
         return sorted(board.legal_moves,key=priority,reverse=True)
+
+    def remember_cutoff(self,board,move,ply,depth):
+        if not self.cache or move.promotion or board.is_capture(move):
+            return
+        old=self.killers.get(ply,())
+        self.killers[ply]=(move,)+tuple(x for x in old if x!=move)[:1]
+        key=board.turn,move
+        self.history[key]=min(1000000,self.history.get(key,0)+depth*depth)
 
     def negamax(self, board, depth, alpha, beta, ply):
         self.tick()
@@ -236,7 +257,7 @@ class Search:
         # Cache move ordering, not minimax scores: repetition and the
         # fifty-move rule depend on game history, which is checked normally.
         key = self.position_key(board)+(board.castling_rights,board.ep_square) if depth and self.cache else None
-        moves = self.moves(board,self.preferred_moves.get(key)) if depth else None
+        moves = self.moves(board,self.preferred_moves.get(key),ply) if depth else None
         if not (moves if moves is not None else any(board.legal_moves)):
             return -MATE+ply if board.is_check() else 0
         if board.is_insufficient_material() or board.halfmove_clock>=100 or (board.halfmove_clock>=8 and board.is_repetition(3)):
@@ -252,7 +273,9 @@ class Search:
             if best_move is None or score>best:
                 best,best_move=score,move
             alpha=max(alpha,score)
-            if alpha>=beta: break
+            if alpha>=beta:
+                self.remember_cutoff(board,move,ply,depth)
+                break
         if key is not None and best_move is not None and (key in self.preferred_moves or len(self.preferred_moves)<CACHE_LIMIT):
             self.preferred_moves[key]=best_move
         return best
@@ -279,11 +302,35 @@ class Search:
         return Result(result.move,result.score,result.depth,self.nodes)
 
 
+def clock_budget_ms(initial_ms, increment_ms, move_number, remaining_ms=None,
+                    cap_ms=DEFAULT_TIME_MS, explicit_ms=None):
+    """Daniel's per-game ceiling: (base + 60 increments)/60 for moves
+    1–60; afterward one increment. With no increment, base/100 always.
+    UCI movetime, the optional hard cap, and actual remaining clock may
+    only lower the ceiling; the final reserve is applied by the caller.
+    """
+    if initial_ms is None:
+        budget=explicit_ms if explicit_ms is not None else DEFAULT_UNTIMED_MS
+    elif increment_ms>0:
+        budget=initial_ms//60+increment_ms if move_number<=60 else increment_ms
+    else:
+        budget=initial_ms//100
+    budget=min(budget,cap_ms)
+    if explicit_ms is not None:
+        budget=min(budget,explicit_ms)
+    if remaining_ms is not None:
+        budget=min(budget,max(0,remaining_ms-CLOCK_RESERVE_MS))
+    return max(0,budget)
+
+
 def uci(default_mode='four-elements'):
     board=chess.Board()
     mode=default_mode
     max_depth=8
-    max_ms=2000
+    max_ms=DEFAULT_TIME_MS
+    configured_initial_ms=-1
+    configured_increment_ms=-1
+    observed_initial_ms=None
     worker=None
     stop=threading.Event()
     def emit(text): print(text,flush=True)
@@ -314,7 +361,9 @@ def uci(default_mode='four-elements'):
             emit('id author Daniel Haskin')
             emit('option name EvalMode type combo default '+default_mode+' var material var four-elements var five-elements')
             emit('option name MaxDepth type spin default 8 min 1 max 12')
-            emit('option name MaxTimeMs type spin default 2000 min 20 max 60000')
+            emit('option name MaxTimeMs type spin default 60000 min 20 max 60000')
+            emit('option name InitialTimeMs type spin default -1 min -1 max 86400000')
+            emit('option name IncrementMs type spin default -1 min -1 max 3600000')
             emit('uciok')
         elif cmd=='isready': emit('readyok')
         elif cmd=='setoption' and 'name' in parts and 'value' in parts:
@@ -324,8 +373,10 @@ def uci(default_mode='four-elements'):
             if k==['EvalMode'] and v in MODES: mode=v
             elif k==['MaxDepth'] and v.isdigit(): max_depth=max(1,min(12,int(v)))
             elif k==['MaxTimeMs'] and v.isdigit(): max_ms=max(20,min(60000,int(v)))
+            elif k==['InitialTimeMs'] and (v.isdigit() or v=='-1'): configured_initial_ms=max(-1,min(86400000,int(v)))
+            elif k==['IncrementMs'] and (v.isdigit() or v=='-1'): configured_increment_ms=max(-1,min(3600000,int(v)))
         elif cmd=='ucinewgame':
-            halt();board=chess.Board()
+            halt();board=chess.Board();observed_initial_ms=None
         elif cmd=='position':
             halt()
             try:
@@ -338,13 +389,20 @@ def uci(default_mode='four-elements'):
             halt()
             vals={parts[i]:int(parts[i+1]) for i in range(1,len(parts)-1) if parts[i+1].isdigit()}
             prefix='w' if board.turn else 'b'
-            ms=max_ms
-            if 'movetime' in vals: ms=min(ms,vals['movetime'])
-            elif prefix+'time' in vals:
-                remaining=vals[prefix+'time']
-                ms=min(ms,max(20,remaining//25+vals.get(prefix+'inc',0)//2),max(20,remaining-120))
+            remaining=vals.get(prefix+'time')
+            # Standard UCI does not convey starting time explicitly. The
+            # bridge sets InitialTimeMs/IncrementMs from gameFull metadata,
+            # including games resumed after move 1. Generic GUIs fall back
+            # to the first observed clock (which may be an underestimate).
+            if remaining is not None and observed_initial_ms is None:
+                observed_initial_ms=remaining
+            initial=configured_initial_ms if configured_initial_ms>=0 else observed_initial_ms
+            increment=vals.get(prefix+'inc',max(0,configured_increment_ms))
+            ms=clock_budget_ms(initial,increment,board.fullmove_number,remaining,max_ms,vals.get('movetime'))
             explicit_depth = 'depth' in vals or 'nodes' in vals
-            secs=None if explicit_depth and 'movetime' not in vals and prefix+'time' not in vals else max(0.01,ms/1000-0.02)
+            secs=None if explicit_depth and 'movetime' not in vals and remaining is None else max(0, (ms-SEARCH_RESERVE_MS)/1000)
+            if secs is not None:
+                emit(f'info string clock budget {ms} ms; move {board.fullmove_number}; base {initial or 0} ms; increment {increment} ms')
             opts=dict(depth=min(max_depth,max(1,vals.get('depth',max_depth))),nodes=vals.get('nodes'),seconds=secs)
             stop=threading.Event()
             worker=threading.Thread(target=think,args=(board.copy(),opts,stop),daemon=True);worker.start()

@@ -38,3 +38,21 @@ Compare v2 to the original without changing the live bot:
 The static evaluator reuses attack maps and precomputed pawn masks. Each search also caches static evaluations and remembers previously preferred moves for move ordering, with bounded per-search dictionaries (32,768 entries each). No minimax scores are cached: repetition and fifty-move terminal checks still depend on actual game history. These are computation/ordering changes only, not new chess heuristics. The same position at a completed fixed depth has the same minimax score, although tied moves may be searched in a different order.
 
 A Pi smoke benchmark compared the optimization against commit `ee8e2fd`, six positions (starting position, four opening/middlegame positions and a pawn ending), at the same 2.5-second search limit. Median completed depth rose from 3 to 4 plies; aggregate visited nodes per second rose from about 2,480 to 3,798. All five individual evaluation terms matched exactly for both sides on 1,200 randomly sampled legal positions; completed depth-3 minimax scores matched on all six speed-test positions. These are small performance measurements, not an Elo or playing-strength claim.
+
+### Clock-aware search and quiet-move ordering (v0.2.0)
+
+For a game starting with `B` milliseconds and increment `I`, Daniel's move budget is `floor(B/60) + I` through fullmove 60, then `I` from move 61 onward. With zero increment, the ceiling is `floor(B/100)` throughout. Actual remaining time minus 120 ms, the UCI `movetime` value if supplied, and `MaxTimeMs` are additional ceilings; the engine reserves 20 ms of the computed budget for returning its move. Default `MaxTimeMs` is 60,000 ms, and untimed requests without an explicit limit retain a 2-second fallback. For 5+3 the ceilings are 8 seconds then 3 seconds; for 10+5, 15 then 5 seconds; for 5+0, 3 seconds. The upstream bridge additionally caps its first move at 10 seconds to respect Lichess's first-move timeout. Iterative deepening still returns the best move from the last completed depth.
+
+To give the engine exact per-game base and increment, use the function in `lichess_game_options.py` as `game_specific_options()` in the dedicated Seirawan bridge checkout's `extra_game_handlers.py`, preserving other custom handlers. It passes `InitialTimeMs` and `IncrementMs` from each game's Lichess metadata. Set `EvalMode: five-elements` and `MaxTimeMs: 60000` in its UCI options. Generic UCI GUIs without this extension use the first observed own clock as an initial-time estimate; they can explicitly supply both options if known. The engine uses `wtime/btime` and `winc/binc` from each `go` command for current clock and increment.
+
+Move ordering now searches the previous preferred move, then captures or promotions ordered by victim/attacker values, then quiet moves that previously caused a beta cutoff at the same ply (two killer moves retained), then side-specific quiet-move history based on cutoff depth squared. Ties use the existing deterministic UCI move ordering. No positional scoring term, weights, or terminal-rule handling changes. At completed depth three on five opening positions, the new ordering visited 11,507 nodes versus 15,398 before (25.3% fewer), with identical scores.
+
+Reproduce the time-limited search comparison:
+
+```sh
+mkdir -p results/clock-order
+git show 1e7ac98:engine.py > results/clock-order/original.py
+.venv/bin/python search_benchmark.py --reference results/clock-order/original.py --out results/clock-order/paired.json
+```
+
+In the six-position comparison, completed depth at 2.5 seconds was unchanged for all six positions, with the cutoff ordering visiting slightly fewer nodes per second (about 3,697 vs 3,828). With the new 5+3 clock ceiling, the completed depths were 5, 4, 4, 4, 4, and 8 instead of 4, 4, 4, 3, 3, and 8: three positions gained one ply. This is a small depth/throughput benchmark, not a measured Elo gain.

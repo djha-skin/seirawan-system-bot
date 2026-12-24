@@ -1,6 +1,6 @@
 import unittest, threading
 import chess
-from engine import Search, evaluate, terms, relative_terms, space_count, development_count, king_safety, MATE, MODES
+from engine import Search, evaluate, terms, relative_terms, space_count, development_count, king_safety, clock_budget_ms, MATE, MODES
 
 class EngineTests(unittest.TestCase):
     def test_initial_symmetry(self):
@@ -104,4 +104,37 @@ class EngineTests(unittest.TestCase):
         s=Search('five-elements')
         s.static_score(b)
         self.assertEqual(s.negamax(b,2,-MATE,MATE,0),0)
+    def test_increment_budget(self):
+        self.assertEqual(clock_budget_ms(300000,3000,1),8000)
+        self.assertEqual(clock_budget_ms(300000,3000,60),8000)
+        self.assertEqual(clock_budget_ms(300000,3000,61),3000)
+        self.assertEqual(clock_budget_ms(600000,5000,1),15000)
+        self.assertEqual(clock_budget_ms(0,3000,1),3000)
+    def test_sudden_death_budget(self):
+        for move in (1,60,61,100,105):
+            self.assertEqual(clock_budget_ms(300000,0,move),3000)
+    def test_clock_safety_and_explicit_limits(self):
+        self.assertEqual(clock_budget_ms(300000,3000,60,remaining_ms=2000),1880)
+        self.assertEqual(clock_budget_ms(300000,3000,61,remaining_ms=50),0)
+        self.assertEqual(clock_budget_ms(300000,3000,1,explicit_ms=5000),5000)
+        self.assertEqual(clock_budget_ms(300000,3000,1,cap_ms=2500),2500)
+        self.assertEqual(clock_budget_ms(None,0,1,explicit_ms=1234),1234)
+    def test_bridge_game_options(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from lichess_game_options import game_specific_options
+        for base,inc in ((300,3),(600,5),(300,0)):
+            game=SimpleNamespace(speed='blitz',clock_initial=timedelta(seconds=base),clock_increment=timedelta(seconds=inc))
+            self.assertEqual(game_specific_options(game),dict(InitialTimeMs=base*1000,IncrementMs=inc*1000))
+    def test_cutoff_ordering(self):
+        b=chess.Board();s=Search('five-elements');m=chess.Move.from_uci('e2e4');z=chess.Move.from_uci('d2d4')
+        s.remember_cutoff(b,m,2,3)
+        self.assertEqual(s.moves(b,ply=2)[0],m)
+        self.assertEqual(s.moves(b,prefer=z,ply=2)[0],z)
+        s.remember_cutoff(b,z,2,2)
+        self.assertEqual(s.killers[2],(z,m))
+        self.assertEqual(s.history[(chess.WHITE,m)],9)
+    def test_captures_before_killer_quiet(self):
+        b=chess.Board('4k3/8/8/8/3q4/8/3R4/4K3 w - - 0 1');s=Search();m=chess.Move.from_uci('d2d1');s.remember_cutoff(b,m,1,2)
+        self.assertEqual(s.moves(b,ply=1)[0].uci(),'d2d4')
 if __name__=='__main__': unittest.main()
