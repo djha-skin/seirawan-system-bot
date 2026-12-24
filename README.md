@@ -22,3 +22,13 @@ For online play, use the upstream [lichess-bot](https://github.com/lichess-bot-d
 Reference comparison: [MinimalChess v0.2](https://github.com/lithander/MinimalChessEngine#version-02) reported 909 CCRL Blitz Elo with material-only iterative-deepening alpha-beta. This is not a Lichess rating prediction. Actual strength depends on hardware, time controls and opponent pool.
 
 License: GPL-3.0-or-later, compatible with the chess library dependency.
+
+## Experimental five-element evaluation
+
+`EvalMode=five-elements` preserves the original four-element baseline and the identical search. All five scores compare the two sides directly (`relative_terms`). Force is the usual centipawn material difference plus a bounded relative material advantage, making equal exchanges more attractive when ahead and less attractive when behind. Space follows Seirawan's own count (including multiple pieces attacking the same square and friendly defended squares in enemy territory), expressed as a bounded relative advantage with a denominator floor. Time estimates useful deployment, not the chess clock: developed surviving minors, central pawn development and castling, tapered by game phase. Pawn structure is the original signed difference. King safety measures pawn cover, open files alongside the king, and enemy influence around the king, fading as enemy attacking material disappears. In his [2013 Saint Louis Chess Club lecture](https://www.youtube.com/watch?v=WljySK5GZ0o), Seirawan lists king position among five structural elements. [His publisher's sample of Chapter 4](https://www.newinchess.com/media/wysiwyg/product_pdf/82148.pdf#page=18) illustrates the exact space count and converting space into material then exchanging pieces. All weights and normalizations are experimental interpretations, not his prescribed numeric formula.
+
+Compare v2 to the original without changing the live bot:
+
+```sh
+.venv/bin/python benchmark.py --out results/five-v-four --reference four-elements --candidate five-elements --pairs 6 --nodes 1800
+```

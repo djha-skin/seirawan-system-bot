@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A small, transparent classical chess engine with two evaluation modes."""
+"""A small, transparent classical chess engine with transparent evaluation modes."""
 from dataclasses import dataclass
 import argparse
 import threading
@@ -9,9 +9,32 @@ import chess
 VALUES = {chess.PAWN:100, chess.KNIGHT:320, chess.BISHOP:330,
           chess.ROOK:500, chess.QUEEN:900, chess.KING:0}
 MATE = 100000
-MODES = ('material', 'four-elements')
+MODES = ('material', 'four-elements', 'five-elements')
 HALVES = {chess.WHITE: chess.BB_RANK_5|chess.BB_RANK_6|chess.BB_RANK_7|chess.BB_RANK_8,
           chess.BLACK: chess.BB_RANK_1|chess.BB_RANK_2|chess.BB_RANK_3|chess.BB_RANK_4}
+
+
+def pawn_structure_score(board,color):
+    pawns = board.pieces_mask(chess.PAWN,color)
+    enemy = board.pieces_mask(chess.PAWN,not color)
+    files = [chess.popcount(pawns & chess.BB_FILES[f]) for f in range(8)]
+    structure = -14*sum(max(0,n-1) for n in files)
+    islands = sum(v>0 and (f==0 or files[f-1]==0) for f,v in enumerate(files))
+    structure -= 5*max(0,islands-1)
+    for s in chess.scan_forward(pawns):
+        f,r = chess.square_file(s),chess.square_rank(s)
+        adjacent = (chess.BB_FILES[f-1] if f else 0)|(chess.BB_FILES[f+1] if f<7 else 0)
+        if not (pawns&adjacent):
+            structure -= 12
+        if chess.BB_PAWN_ATTACKS[not color][s]&pawns:
+            structure += 6
+        forward = 0
+        for rr in (range(r+1,8) if color else range(r-1,-1,-1)):
+            forward |= chess.BB_RANKS[rr]
+        if not enemy & forward & (adjacent|chess.BB_FILES[f]):
+            advancement = r if color else 7-r
+            structure += 10+3*advancement*advancement
+    return structure
 
 
 def terms(board, color):
@@ -32,32 +55,114 @@ def terms(board, color):
     # Count influence across the midline, with each piece counted separately.
     space = 3*sum(chess.popcount(board.attacks_mask(s)&HALVES[color]&~board.occupied_co[color])
                   for s in chess.scan_forward(board.occupied_co[color]))
-    pawns = board.pieces_mask(chess.PAWN,color)
-    enemy = board.pieces_mask(chess.PAWN,not color)
-    files = [chess.popcount(pawns & chess.BB_FILES[f]) for f in range(8)]
-    structure = -14*sum(max(0,n-1) for n in files)
-    islands = sum(v>0 and (f==0 or files[f-1]==0) for f,v in enumerate(files))
-    structure -= 5*max(0,islands-1)
-    for s in chess.scan_forward(pawns):
-        f,r = chess.square_file(s),chess.square_rank(s)
-        adjacent = (chess.BB_FILES[f-1] if f else 0)|(chess.BB_FILES[f+1] if f<7 else 0)
-        if not (pawns&adjacent):
-            structure -= 12
-        if chess.BB_PAWN_ATTACKS[not color][s]&pawns:
-            structure += 6
-        forward = 0
-        for rr in (range(r+1,8) if color else range(r-1,-1,-1)):
-            forward |= chess.BB_RANKS[rr]
-        if not enemy & forward & (adjacent|chess.BB_FILES[f]):
-            advancement = r if color else 7-r
-            structure += 10+3*advancement*advancement
+    structure = pawn_structure_score(board,color)
     return dict(force=force,time=tempo,space=space,pawn_structure=structure)
+
+
+# V2 deliberately leaves the original four-elements evaluation and search untouched.
+# The weights are ours, not numerical recommendations from Seirawan.
+def phase_of(board, color):
+    return min(12, sum(len(board.pieces(p,color))*w for p,w in
+                      ((chess.KNIGHT,1),(chess.BISHOP,1),(chess.ROOK,2),(chess.QUEEN,4))))
+
+
+def space_count(board, color):
+    """Seirawan counts attacks into the opposing half, including repeated
+    attacks and defended friendly pieces. Occupying a square alone isn't control.
+    """
+    return sum(chess.popcount(board.attacks_mask(s)&HALVES[color])
+               for s in chess.scan_forward(board.occupied_co[color]))
+
+
+def development_count(board, color):
+    """Useful deployment proxy, not a count of all moves actually made.
+
+    Count minor pieces brought off the home rank, central pawn development,
+    and castling (king and rook deployment in a single move). No credit for
+    a captured piece, a queen excursion, or moving a knight repeatedly.
+    """
+    rank = 0 if color else 7
+    home = chess.BB_RANKS[rank]
+    minors = board.pieces_mask(chess.KNIGHT,color)|board.pieces_mask(chess.BISHOP,color)
+    units = 2*chess.popcount(minors&~home)
+    # A vacated central starting square only counts if a surviving pawn
+    # actually occupies that file farther forward (not simply captured).
+    pawn_home = 1 if color else 6
+    pawns = board.pieces_mask(chess.PAWN,color)
+    for file in (3,4):
+        if not pawns & chess.BB_SQUARES[chess.square(file,pawn_home)] and pawns&chess.BB_FILES[file]:
+            units += 1
+    king = board.king(color)
+    if king in (chess.square(2,rank),chess.square(6,rank)):
+        rook_file = 3 if chess.square_file(king)==2 else 5
+        if board.piece_at(chess.square(rook_file,rank))==chess.Piece(chess.ROOK,color):
+            units += 2
+    return units
+
+
+def king_safety(board, color):
+    """Pawn cover and enemy pressure near the current king, faded when the
+    opponent's attacking pieces disappear. Center pawn development is not
+    penalized as strongly as opening the flank shelter of a castled king.
+    """
+    king=board.king(color)
+    if king is None:
+        return 0
+    phase=phase_of(board,not color)
+    if not phase:
+        return 0
+    file,rank=chess.square_file(king),chess.square_rank(king)
+    step=1 if color else -1
+    pawns=board.pieces_mask(chess.PAWN,color)
+    shelter=0
+    for f in range(max(0,file-1),min(8,file+2)):
+        near=chess.BB_SQUARES[chess.square(f,rank+step)] if 0<=rank+step<8 else 0
+        far=chess.BB_SQUARES[chess.square(f,rank+2*step)] if 0<=rank+2*step<8 else 0
+        if pawns&near:
+            continue
+        shelter += 10 if pawns&far else 24
+        if not pawns&chess.BB_FILES[f]:
+            shelter += 10
+    if 3<=file<=4 and rank==(0 if color else 7):
+        shelter//=2
+    zone=chess.BB_KING_ATTACKS[king]|chess.BB_SQUARES[king]
+    pressure=0
+    for square in chess.scan_forward(board.occupied_co[not color]):
+        piece=board.piece_type_at(square)
+        pressure += {chess.PAWN:4,chess.KNIGHT:6,chess.BISHOP:6,chess.ROOK:8,
+                     chess.QUEEN:10,chess.KING:0}[piece]*chess.popcount(board.attacks_mask(square)&zone)
+    return -((shelter+pressure)*phase//12)
+
+
+def relative_terms(board, color):
+    """Signed centipawn contributions: advantage over the opponent.
+
+    Force keeps standard material difference and adds a bounded proportional
+    advantage (the same extra pawn matters more after exchanging pieces).
+    Space uses the difference as a fraction of total influence with a small
+    denominator floor, so tiny endgame counts don't dominate. Time, pawn
+    structure and king safety are direct signed differences in useful units.
+    """
+    own=sum(len(board.pieces(p,color))*v for p,v in VALUES.items())
+    enemy=sum(len(board.pieces(p,not color))*v for p,v in VALUES.items())
+    delta=own-enemy
+    phase=phase_of(board,color)+phase_of(board,not color)
+    space,other_space=space_count(board,color),space_count(board,not color)
+    return dict(
+        force=delta+round(100*delta/(own+enemy+100)),
+        time=round(7*(development_count(board,color)-development_count(board,not color))*phase/24),
+        space=round(100*(space-other_space)/(space+other_space+12)),
+        pawn_structure=pawn_structure_score(board,color)-pawn_structure_score(board,not color),
+        king_safety=king_safety(board,color)-king_safety(board,not color),
+    )
 
 
 def evaluate(board,mode):
     if mode=='material':
         return sum((len(board.pieces(p,board.turn))-len(board.pieces(p,not board.turn)))*v
                    for p,v in VALUES.items())
+    if mode=='five-elements':
+        return sum(relative_terms(board,board.turn).values())
     a,b=terms(board,board.turn),terms(board,not board.turn)
     return sum(a[k]-b[k] for k in a)
 
@@ -170,7 +275,7 @@ def uci(default_mode='four-elements'):
         if cmd=='uci':
             emit('id name Seirawan System')
             emit('id author Daniel Haskin')
-            emit('option name EvalMode type combo default '+default_mode+' var material var four-elements')
+            emit('option name EvalMode type combo default '+default_mode+' var material var four-elements var five-elements')
             emit('option name MaxDepth type spin default 8 min 1 max 12')
             emit('option name MaxTimeMs type spin default 2000 min 20 max 60000')
             emit('uciok')

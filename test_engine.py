@@ -1,11 +1,11 @@
 import unittest, threading
 import chess
-from engine import Search, evaluate, terms, MATE
+from engine import Search, evaluate, terms, relative_terms, space_count, development_count, king_safety, MATE, MODES
 
 class EngineTests(unittest.TestCase):
     def test_initial_symmetry(self):
         b=chess.Board()
-        for mode in ('material','four-elements'):
+        for mode in MODES:
             self.assertEqual(evaluate(b,mode),0)
     def test_material_advantage(self):
         b=chess.Board('4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1')
@@ -20,7 +20,7 @@ class EngineTests(unittest.TestCase):
         self.assertGreater(terms(a,chess.WHITE)['pawn_structure'],terms(b,chess.WHITE)['pawn_structure'])
     def test_mate(self):
         b=chess.Board('7k/5Q2/6K1/8/8/8/8/8 w - - 0 1')
-        for mode in ('material','four-elements'):
+        for mode in MODES:
             r=Search(mode,3,nodes=5000).run(b)
             self.assertGreater(r.score,MATE-1000);b.push(r.move);self.assertTrue(b.is_checkmate());b.pop()
     def test_capture_and_restore(self):
@@ -37,4 +37,47 @@ class EngineTests(unittest.TestCase):
     def test_preempted_search_valid(self):
         b=chess.Board();stop=threading.Event();stop.set()
         self.assertIn(Search(stop=stop).run(b).move,b.legal_moves)
+    def test_seirawan_space_example(self):
+        # Reconstruct the position in Chapter 4, illustrative example 24.
+        b=chess.Board('rn1qkb1r/4pp1p/3p1np1/2pP4/4P3/2N5/PP3PPP/R1BQ1KNR w - - 0 1')
+        self.assertEqual(space_count(b,chess.WHITE),10)
+        self.assertEqual(space_count(b,chess.BLACK),7)
+        self.assertGreater(relative_terms(b,chess.WHITE)['space'],0)
+    def test_relative_material_exchange(self):
+        a=chess.Board('4k2q/8/8/8/8/8/P7/Q3K3 w - - 0 1')
+        b=chess.Board('4k3/8/8/8/8/8/P7/4K3 w - - 0 1')
+        self.assertEqual(evaluate(a,'material'),evaluate(b,'material'))
+        self.assertGreater(relative_terms(b,chess.WHITE)['force'],relative_terms(a,chess.WHITE)['force'])
+        self.assertLess(relative_terms(b,chess.BLACK)['force'],relative_terms(a,chess.BLACK)['force'])
+    def test_time_development_not_queen_wandering(self):
+        b=chess.Board()
+        b.push_san('e4');b.push_san('e5');b.push_san('Nf3');b.push_san('Qh4')
+        self.assertGreater(development_count(b,chess.WHITE),development_count(b,chess.BLACK))
+        self.assertGreater(relative_terms(b,chess.WHITE)['time'],0)
+    def test_no_development_credit_for_missing_piece(self):
+        b=chess.Board();before=development_count(b,chess.WHITE)
+        b.remove_piece_at(chess.G1)
+        self.assertEqual(development_count(b,chess.WHITE),before)
+    def test_pawn_cover_and_open_file(self):
+        b=chess.Board('r3k2q/8/8/8/8/8/5PPP/5RK1 w - - 0 1')
+        base=king_safety(b,chess.WHITE)
+        b.push_san('g4')
+        self.assertLess(king_safety(b,chess.WHITE),base)
+        b.remove_piece_at(chess.G4)
+        self.assertLess(king_safety(b,chess.WHITE),base-1)
+    def test_king_safety_fades_in_pawn_ending(self):
+        b=chess.Board('4k3/8/8/8/8/8/5PPP/6K1 w - - 0 1')
+        base=king_safety(b,chess.WHITE)
+        b.push_san('g4')
+        self.assertEqual(king_safety(b,chess.WHITE),base)
+    def test_relative_mirror_and_sign(self):
+        b=chess.Board()
+        for m in ('e4','c5','Nf3','d6','Bb5+','Bd7','O-O','Nc6','h3'):
+            b.push_san(m)
+            a=relative_terms(b,chess.WHITE);z=relative_terms(b,chess.BLACK)
+            self.assertEqual(a,{k:-v for k,v in z.items()})
+            self.assertEqual(evaluate(b,'five-elements'),evaluate(b.mirror(),'five-elements'))
+    def test_new_mode_search_legal(self):
+        b=chess.Board();r=Search('five-elements',8,nodes=200).run(b)
+        self.assertIn(r.move,b.legal_moves);self.assertLessEqual(r.nodes,200)
 if __name__=='__main__': unittest.main()
