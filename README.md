@@ -2,7 +2,28 @@
 
 An unofficial hobby project inspired by GM Yasser Seirawan's *Play Winning Chess* (1990), with IM Jeremy Silman's contributions to the book. [Book preview and historical credit](https://www.newinchess.com/media/wysiwyg/product_pdf/82148.pdf). Not endorsed by either author or publisher. [Lichess BOT account](https://lichess.org/@/Seirawan-System-Bot).
 
-The question: how much playing strength do four understandable chess principles add to plain material evaluation? Both modes use the same iterative-deepening minimax (negamax), alpha-beta pruning, basic capture ordering and node/time limits. No NNUE, opening book or tablebase. Beginning with v0.3.0, bounded quiescence search is enabled by default. The original releases did not use quiescence. The Python reference uses python-chess for legal move generation; the Rust production engine uses the pinned MIT-licensed cozy-chess 0.3.4 crate.
+## Philosophy
+
+The aim is to embody Seirawan's teachable positional system inside a reasonable
+classical search engine, rather than maximize Elo at the expense of transparency.
+The evaluation is expressed in five human-understandable terms: force, time,
+space, pawn structure, and king position. Every substantive evaluation addition
+should have an explanation tied to one of these categories and a positional
+regression test. Seirawan did not publish a complete numerical engine formula;
+the exact contextual weights in this implementation are engineering hypotheses,
+not an endorsed or proprietary algorithm attributed to him.
+
+Search machinery (iterative-deepening minimax/negamax, alpha-beta pruning,
+move ordering, bounded quiescence, transposition caching and parallel root
+search) is independent of evaluation. We use it to calculate the consequences
+of positions judged according to the system. No learned evaluation/NNUE or
+external endgame tablebases. Beginning with v0.7.0 there is an optional short
+local opening repertoire, disabled by default, which saves early clock time
+before handing play back to the positional search.
+
+The Python reference uses python-chess for legal move generation; the Rust
+production engine uses the pinned MIT-licensed cozy-chess 0.3.4 crate.
+Older evaluation modes remain available as reproducible experimental controls.
 
 The **material** mode counts pieces. The **four-elements** mode adds phase-scaled development and castling as time proxies, influence in the opponent's half as space, and simple pawn islands, doubled and isolated pawns, connected pawns and passed pawn bonuses. These numerical weights are our own initial implementation, not values asserted by the book. Inspect `terms(board,color)` to understand any score. All weights are in centipawns.
 
@@ -223,3 +244,87 @@ simulated 317 seconds remaining entering move seven of a 5+3 game, the
 first searched move received a 12.718-second ceiling, and the next received
 12.387 seconds from the same anchor. The search was capped at depth one for
 this fast protocol test, not as a measure of production playing strength.
+
+## v0.8.0 candidate: source-aligned evaluation (`EvalMode=seirawan`)
+
+This candidate adds more of the source material without altering search, book,
+clock, or the legacy `five-elements` evaluation. It is Rust-native; the
+Python reference and original golden fixtures continue to cover the three
+previous evaluation modes. The new terms are also checked for antisymmetry
+across the 1,164 reference positions. Set `EvalMode=seirawan` explicitly to
+experiment; existing installations retain their previous default.
+
+| Element | Source-grounded idea | Implementation and limits |
+| --- | --- | --- |
+| Force | Relative global material and superior local force; printed nominal values 1/3/3/5/9 | Exact nominal values, a bounded simplification bias, concentration of distinct attackers/defenders in the enemy king sector or near an actionable weak pawn. Local counts are material-weighted once per piece, not per controlled square. |
+| Time | Purposeful turns, development and initiative; timing in pawn endings | Effective minor-piece mobility, central pawn development, connected rooks and castling, premature queen penalty, a small phase/center-sensitive move-right premium, and a conservative clear-passer race bonus. A static estimate, not a history-dependent tally of wasted moves. |
+| Space | Control of squares in the opponent's half; use of open lines | Existing raw space count unchanged (including multiple attacks and friendly defended squares); relative normalization and a small open/half-open rook-file bonus. |
+| Pawn structure | Durable weaknesses, passed pawns, pawn majorities and plans | Prior island/isolation/doubled/support terms, backward-pawn detection, actual attack or open-file pressure on weaknesses, only the leading doubled passer counted, reduced blockaded-passer bonus, connected passers, mobile distinct-file wing majority. |
+| King position | Safety while other pieces attack, active king in the ending | Phase-tapered shelter/exposure with enemy influence, progressively weighted centralization, king escort and enemy-passer blockade, a small direct-opposition bonus in pure pawn endings. Not an exact king-and-pawn oracle. |
+
+Source references (page numbers use the revised 2026 edition; older editions
+differ):
+
+- Yasser Seirawan, [Play Winning Chess, chapter 2: Force](https://www.newinchess.com/media/wysiwyg/product_pdf/82148.pdf), pp. 48–50. Nominal values and global versus localized superiority; the author explicitly cautions against treating numerical values as universal.
+- Yasser Seirawan, [Play Winning Chess, chapter 4: Space](https://www.euroschach.de/media/products/yasser-seirawan-play-winning-chess-pb-hc-teaser.pdf), pp. 98–103. The published Seirawan–Belotti and Capablanca–Treybal examples give raw counts 10:7 and 23:5 respectively. Both are exact regression tests in the engine.
+- Yasser Seirawan, [Winning Chess Strategies, introduction and chapter 3](https://www.euroschach.de/media/products/seirawan-winning-chess-strategies-teaser.pdf), pp. 7–8, 37–51. Positional plans, stopping counterplay, trading to neutralize threats, weak pawns, open lines and permanent versus temporary advantages.
+- Yasser Seirawan, [Winning Chess Endings, chapter 2](https://www.euroschach.de/media/products/yasser-seirawan-winning-chess-endings-pb-hc-teaser.pdf), pp. 40–46. Pawn-race timing, direct opposition and active kings escorting or blockading pawns.
+- Yasser Seirawan, [Saint Louis Chess Club: Minority Attack / Pawn Structure](https://www.youtube.com/watch?v=WljySK5GZ0o), 2013. The club identifies the five structural elements, including king position, and the lecture topic as the minority attack.
+
+The public excerpts do not reproduce every page of chapters 3 and 5 of
+`Play Winning Chess`; the time and pawn-structure implementational details
+above are explicitly informed interpretations, not a supposedly exact
+formula or word-for-word transcription of those chapters. No source prescribes
+the centipawn weights, taper factors or bounding constants.
+
+Inspect all five signed contributions (from the side to move):
+
+```sh
+./target/release/seirawan-system --terms seirawan 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
+```
+
+Run the source-example and legacy-regression tests, then a paired opening
+comparison with equal node budgets and no book influence:
+
+```sh
+cargo test --locked
+cargo build --release --locked
+.venv/bin/python source_benchmark.py --nodes 12000 --max-plies 180 --out results/source-audit
+```
+
+The benchmark uses one search worker, matching hash and quiescence settings,
+alternates colors for each opening, and counts only actual terminal outcomes.
+Unfinished games are explicitly unscored. It measures a practical tradeoff:
+if a richer but slower evaluation improves decisions at the same node budget,
+we must still check time-limited playing strength on the target hardware.
+
+
+### Paired pilot results
+
+On an eight-logical-CPU x86-64 laptop (not the live Raspberry Pi), with one
+search worker per engine, the six opening pairs (colors reversed) gave:
+
+| Match limit | Candidate wins | Draws | Losses | Unfinished |
+| --- | ---: | ---: | ---: | ---: |
+| 12,000 nodes per move | 5 | 1 | 6 | 0 |
+| 50 ms UCI movetime per move | 3 | 5 | 3 | 1 |
+
+At equal nodes, the optimized candidate's total engine-call time was 8.28 s
+versus 6.28 s for the old evaluator in the same games (about 32% more);
+the initial implementation took 9.34 s versus 6.30 s. The optimized
+version retained the exact same game results and move counts in the paired
+node pilot. At equal time, completed games were evenly scored; one game
+at the 180-ply ceiling was not scored. These short, low-budget games are
+not evidence of increased Elo, nor a Pi-depth measurement.
+
+```sh
+.venv/bin/python source_benchmark.py --seconds 0.05 --max-plies 180 --out results/source-audit-time
+```
+
+The published material and space calculations are deterministic test
+fixtures. In addition, 19 Rust unit tests cover source-inspired judgments,
+including useful minor deployment, local force, backward pawns, clear
+pawn races and king activity, and the 1,164-position integration test
+verifies the old evaluator and the new term antisymmetry. These are
+regression checks of intended behavior, not a claim that the proposed
+mathematical weights reproduce every judgment in the books.

@@ -3,7 +3,7 @@ use cozy_chess::{Board, Color};
 use seirawan_system::{
     book::{Book, DeferredClock},
     clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
-    eval::{evaluate, Mode},
+    eval::{evaluate, legacy_terms, relative_terms, seirawan_terms, Mode},
     search::{uci_move, Search, SearchResult, MATE},
     tt::Table,
 };
@@ -80,10 +80,36 @@ fn main() {
         println!("{}", evaluate(&b, m));
         return;
     }
+    if args.get(1).map(String::as_str) == Some("--terms") && args.len() == 4 {
+        let m = Mode::parse(&args[2]).expect("mode");
+        let b: Board = args[3].parse().expect("FEN");
+        let c = b.side_to_move();
+        let values = match m {
+            Mode::Material => [evaluate(&b, m), 0, 0, 0, 0],
+            Mode::Four => {
+                let a = legacy_terms(&b, c).values();
+                let z = legacy_terms(&b, !c).values();
+                std::array::from_fn(|i| a[i] - z[i])
+            }
+            Mode::Five => relative_terms(&b, c).values(),
+            Mode::Seirawan => seirawan_terms(&b, c).values(),
+        };
+        println!(
+            "force={} time={} space={} pawn_structure={} king_position={} total={}",
+            values[0],
+            values[1],
+            values[2],
+            values[3],
+            values[4],
+            values.iter().sum::<i32>()
+        );
+        return;
+    }
     let default_mode = match mode {
         Mode::Material => "material",
         Mode::Four => "four-elements",
         Mode::Five => "five-elements",
+        Mode::Seirawan => "seirawan",
     };
     let mut b = Board::default();
     let mut hist = vec![b.clone()];
@@ -112,7 +138,7 @@ fn main() {
             "uci" => {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
-                emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements",default_mode));
+                emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements var seirawan",default_mode));
                 emit("option name OwnBook type check default false");
                 emit("option name Hash type spin default 16 min 0 max 128");
                 emit("option name Threads type spin default 1 min 1 max 64");

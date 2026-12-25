@@ -19,7 +19,7 @@ checksum = "276b4804775347af35852c80665ad23d62a9ee742a14656e7da6a7b1cee74ee9"
 
 [[package]]
 name = "seirawan-system"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "cozy-chess",
 ]

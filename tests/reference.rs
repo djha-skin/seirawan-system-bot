@@ -19,6 +19,14 @@ fn python_reference_positions() {
         ]
         .concat();
         assert_eq!(actual, expected, "{}: terms", parts[0]);
+        let aligned_white = eval::seirawan_terms(&b, Color::White).values();
+        let aligned_black = eval::seirawan_terms(&b, Color::Black).values();
+        assert_eq!(
+            aligned_white,
+            aligned_black.map(|v| -v),
+            "{}: source-aligned antisymmetry",
+            parts[0]
+        );
         let expected: Vec<i32> = parts[2].split(',').map(|s| s.parse().unwrap()).collect();
         let actual = [Mode::Material, Mode::Four, Mode::Five]
             .map(|m| eval::evaluate(&b, m))

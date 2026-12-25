@@ -20,6 +20,7 @@ pub enum Mode {
     Material,
     Four,
     Five,
+    Seirawan,
 }
 impl Mode {
     pub fn parse(s: &str) -> Option<Self> {
@@ -27,6 +28,7 @@ impl Mode {
             "material" => Some(Self::Material),
             "four-elements" => Some(Self::Four),
             "five-elements" => Some(Self::Five),
+            "seirawan" => Some(Self::Seirawan),
             _ => None,
         }
     }
@@ -309,12 +311,556 @@ pub fn relative_terms(b: &Board, c: Color) -> Terms {
         king_safety: own_safety - enemy_safety,
     }
 }
+// Seirawan's nominal Force scale, as printed in Play Winning Chess ch. 2.
+// The old values remain for prior modes and tactical move ordering.
+pub const SEIRAWAN_VALUES: [i32; 6] = [100, 300, 300, 500, 900, 0];
+
+pub fn seirawan_material(b: &Board, c: Color) -> i32 {
+    PIECES
+        .iter()
+        .map(|&p| pop(b.colored_pieces(c, p)) * SEIRAWAN_VALUES[p as usize])
+        .sum()
+}
+
+struct PositionInfo {
+    attacks: [BitBoard; 64],
+    values: [i32; 64],
+    all: [BitBoard; 2],
+    pawn_attacks: [BitBoard; 2],
+}
+impl PositionInfo {
+    fn new(b: &Board) -> Self {
+        let mut info = Self {
+            attacks: [BitBoard::EMPTY; 64],
+            values: [0; 64],
+            all: [BitBoard::EMPTY; 2],
+            pawn_attacks: [BitBoard::EMPTY; 2],
+        };
+        let occupied = b.occupied();
+        for c in [Color::White, Color::Black] {
+            for piece in PIECES {
+                for s in b.colored_pieces(c, piece) {
+                    let a = match piece {
+                        Piece::Pawn => get_pawn_attacks(s, c),
+                        Piece::Knight => get_knight_moves(s),
+                        Piece::Bishop => get_bishop_moves(s, occupied),
+                        Piece::Rook => get_rook_moves(s, occupied),
+                        Piece::Queen => get_bishop_moves(s, occupied) | get_rook_moves(s, occupied),
+                        Piece::King => get_king_moves(s),
+                    };
+                    info.attacks[s as usize] = a;
+                    info.values[s as usize] = SEIRAWAN_VALUES[piece as usize];
+                    info.all[c as usize] |= a;
+                    if piece == Piece::Pawn {
+                        info.pawn_attacks[c as usize] |= a;
+                    }
+                }
+            }
+        }
+        info
+    }
+    fn raw_space(&self, b: &Board, c: Color) -> i32 {
+        b.colors(c)
+            .into_iter()
+            .map(|s| pop(self.attacks[s as usize] & enemy_half(c)))
+            .sum()
+    }
+}
+pub fn seirawan_space_count(b: &Board, c: Color) -> i32 {
+    PositionInfo::new(b).raw_space(b, c)
+}
+const fn radius_masks() -> [BitBoard; 64] {
+    let mut out = [BitBoard::EMPTY; 64];
+    let mut i = 0;
+    while i < 64 {
+        let f = (i % 8) as i32;
+        let r = (i / 8) as i32;
+        let mut j = 0;
+        while j < 64 {
+            let df = f - (j % 8) as i32;
+            let dr = r - (j / 8) as i32;
+            if df >= -2 && df <= 2 && dr >= -2 && dr <= 2 {
+                out[i].0 |= 1u64 << j;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+const RADIUS_TWO: [BitBoard; 64] = radius_masks();
+fn radius_two(s: Square) -> BitBoard {
+    RADIUS_TWO[s as usize]
+}
+/// Count each participant once, not once per square.
+fn local_force(b: &Board, info: &PositionInfo, c: Color, area: BitBoard) -> i32 {
+    let mut value = 0;
+    for s in b.colors(c) & !b.colored_pieces(c, Piece::King) {
+        if !(info.attacks[s as usize] & area).is_empty() || area.has(s) {
+            value += info.values[s as usize];
+        }
+    }
+    value
+}
+fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let phase = phase_of(b, c);
+    if phase == 0 {
+        return 0;
+    }
+    let area = radius_two(b.king(!c));
+    let advantage = local_force(b, info, c, area) - local_force(b, info, !c, area);
+    // A deliberately bounded positional premium. No claim these weights
+    // are Seirawan's; the qualitative distinction comes from Force ch. 2.
+    (advantage.max(0) / 20).min(80) * phase / 12
+}
+/// A second local-force application: a structural target outside the king
+/// sector. Score only the strongest reachable weakness, not a sum over pawns.
+fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    let king_area = radius_two(b.king(!c));
+    enemy
+        .into_iter()
+        .filter_map(|p| {
+            if king_area.has(p) {
+                return None;
+            }
+            let isolated = (enemy & adjacent(p.file() as usize)).is_empty();
+            if !isolated && !backward_pawn(b, info, !c, p) {
+                return None;
+            }
+            let area = get_king_moves(p) | p.bitboard();
+            if (info.all[c as usize] & area).is_empty() {
+                return None;
+            }
+            let advantage = local_force(b, info, c, area) - local_force(b, info, !c, area);
+            Some((advantage.max(0) / 30).min(25))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+fn central_locks(b: &Board) -> i32 {
+    let w = b.colored_pieces(Color::White, Piece::Pawn);
+    let k = b.colored_pieces(Color::Black, Piece::Pawn);
+    pop(BitBoard(w.0 << 8) & k & (file_mask(3) | file_mask(4)))
+}
+/// Useful deployment, rather than merely "has left the starting rank".
+fn effective_development(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let home = rank_mask(home_rank(c));
+    let own = b.colors(c);
+    let unsafe_squares = info.pawn_attacks[(!c) as usize];
+    let minors = b.colored_pieces(c, Piece::Knight) | b.colored_pieces(c, Piece::Bishop);
+    let mut units = 0;
+    for s in minors & !home {
+        let usable = pop(info.attacks[s as usize] & !own & !unsafe_squares);
+        units += 1 + (usable.min(6) / 2);
+    }
+    if !(b.colored_pieces(c, Piece::Queen) & !home).is_empty() {
+        units -= 2 * pop(minors & home);
+    }
+    let pawns = b.colored_pieces(c, Piece::Pawn);
+    for f in [3, 4] {
+        if !pawns.has(sq(f, pawn_rank(c))) && !(pawns & file_mask(f)).is_empty() {
+            units += 1;
+        }
+    }
+    let king = b.king(c);
+    let rank = home_rank(c);
+    let rook = b.colored_pieces(c, Piece::Rook);
+    if (king == sq(2, rank) && rook.has(sq(3, rank)))
+        || (king == sq(6, rank) && rook.has(sq(5, rank)))
+    {
+        units += 2;
+    }
+    // Rooks connected across their home rank have joined the army.
+    if (rook & home)
+        .into_iter()
+        .any(|s| !(info.attacks[s as usize] & rook & home).is_empty())
+    {
+        units += 1;
+    }
+    units
+}
+fn rook_file_activity(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let pawns = b.colored_pieces(c, Piece::Pawn);
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    b.colored_pieces(c, Piece::Rook)
+        .into_iter()
+        .map(|s| {
+            let file = file_mask(s.file() as usize);
+            if !(pawns & file).is_empty()
+                || (info.attacks[s as usize] & file & !b.colors(c)).is_empty()
+            {
+                0
+            } else if (enemy & file).is_empty() {
+                8
+            } else {
+                4
+            }
+        })
+        .sum()
+}
+fn forward_squares(c: Color, r: usize) -> BitBoard {
+    if c == Color::White {
+        if r == 7 {
+            BitBoard::EMPTY
+        } else {
+            BitBoard(u64::MAX << ((r + 1) * 8))
+        }
+    } else {
+        BitBoard((1u64 << (r * 8)).wrapping_sub(1))
+    }
+}
+fn ahead(s: Square, c: Color) -> Option<Square> {
+    let r = s.rank() as i32 + if c == Color::White { 1 } else { -1 };
+    (0..8)
+        .contains(&r)
+        .then(|| sq(s.file() as usize, r as usize))
+}
+fn advancement(s: Square, c: Color) -> i32 {
+    let r = s.rank() as i32;
+    if c == Color::White {
+        r
+    } else {
+        7 - r
+    }
+}
+fn passed_pawns(b: &Board, c: Color) -> BitBoard {
+    let pawns = b.colored_pieces(c, Piece::Pawn);
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    let mut result = BitBoard::EMPTY;
+    for s in pawns {
+        let f = s.file() as usize;
+        if (enemy & forward_squares(c, s.rank() as usize) & (file_mask(f) | adjacent(f))).is_empty()
+        {
+            result |= s.bitboard();
+        }
+    }
+    result
+}
+/// A pawn that lags behind neighboring friendly pawns and cannot advance
+/// safely against the opponent's pawn control. Isolated pawns are separate.
+fn backward_pawn(b: &Board, info: &PositionInfo, c: Color, s: Square) -> bool {
+    let own = b.colored_pieces(c, Piece::Pawn);
+    let neighbors = own & adjacent(s.file() as usize);
+    if neighbors.is_empty() || !(neighbors & !forward_squares(c, s.rank() as usize)).is_empty() {
+        return false;
+    }
+    ahead(s, c).is_some_and(|next| {
+        info.pawn_attacks[(!c) as usize].has(next) && !info.pawn_attacks[c as usize].has(next)
+    })
+}
+fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
+    let scale = 12 - phase_of(b, !c);
+    if scale == 0 {
+        return 0;
+    }
+    let own = b.colored_pieces(c, Piece::Pawn);
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    let mut s = 0;
+    // Count files, not doubled pawns masquerading as a healthy majority.
+    for files in [0..3, 5..8] {
+        let mut ours = 0;
+        let mut theirs = 0;
+        let mut mobile = false;
+        for f in files {
+            let file = file_mask(f);
+            ours += (!(own & file).is_empty()) as i32;
+            theirs += (!(enemy & file).is_empty()) as i32;
+            mobile |= (own & file)
+                .into_iter()
+                .any(|p| ahead(p, c).is_some_and(|n| !b.occupied().has(n)));
+        }
+        if mobile {
+            s += (ours - theirs).max(0) * 6;
+        }
+    }
+    s * scale / 12
+}
+fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, passers: BitBoard) -> i32 {
+    let own = b.colored_pieces(c, Piece::Pawn);
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    // The existing baseline's islands/doubled/support/isolated calculation
+    // is fused with the new structural terms; use the precomputed passers.
+    let mut s = 0;
+    let mut islands = 0;
+    let mut prev = false;
+    for f in 0..8 {
+        let n = pop(own & file_mask(f));
+        s -= 14 * (n - 1).max(0);
+        if n > 0 && !prev {
+            islands += 1;
+        }
+        prev = n > 0;
+    }
+    s -= 5 * (islands - 1i32).max(0);
+    for p in own {
+        let f = p.file() as usize;
+        let isolated = (own & adjacent(f)).is_empty();
+        if isolated {
+            s -= 12;
+        }
+        if !(get_pawn_attacks(p, !c) & own).is_empty() {
+            s += 6;
+        }
+        let backward = !isolated && backward_pawn(b, info, c, p);
+        if backward && !passers.has(p) {
+            s -= 12;
+        }
+        // An isolated/backward pawn is more consequential when actually
+        // under attack or in reach of enemy heavy pieces on a half-open file.
+        if isolated || backward {
+            if info.all[(!c) as usize].has(p) {
+                s -= 6;
+            }
+            if (enemy & file_mask(f)).is_empty()
+                && !(b.colored_pieces(!c, Piece::Rook) & file_mask(f)).is_empty()
+            {
+                s -= 6;
+            }
+        }
+        if passers.has(p) {
+            let a = advancement(p, c);
+            let bonus = 10 + 3 * a * a;
+            if !(own & file_mask(f) & forward_squares(c, p.rank() as usize)).is_empty() {
+                // Doubled passers cannot race independently.
+                continue;
+            }
+            s += bonus;
+            if ahead(p, c).is_some_and(|n| b.colors(!c).has(n)) {
+                s -= bonus / 2;
+            }
+            if (passers & adjacent(f))
+                .into_iter()
+                .any(|q| (advancement(q, c) - a).abs() <= 1)
+            {
+                s += 8;
+            }
+        }
+    }
+    s + pawn_wing_majority(b, c)
+}
+fn distance(a: Square, b: Square) -> i32 {
+    (a.file() as i32 - b.file() as i32)
+        .abs()
+        .max((a.rank() as i32 - b.rank() as i32).abs())
+}
+/// Conservative pawn-race timing. Ignore defender obstacles when estimating
+/// its shortest path, so the bonus is only given when even that king cannot
+/// reach any square of the pawn's clear path in time.
+fn free_pawn_race(b: &Board, c: Color, passers: BitBoard) -> i32 {
+    if phase_of(b, c) + phase_of(b, !c) != 0 {
+        return 0;
+    }
+    let king = b.king(!c);
+    for p in passers {
+        let mut current = p;
+        let mut t = 0;
+        let mut safe = true;
+        while let Some(next) = ahead(current, c) {
+            if b.occupied().has(next) {
+                safe = false;
+                break;
+            }
+            let mut destination = next;
+            if t == 0 && current.rank() as usize == pawn_rank(c) {
+                if let Some(double) = ahead(next, c) {
+                    if !b.occupied().has(double) {
+                        destination = double;
+                    }
+                }
+            }
+            t += 1;
+            let defender_moves = t + if b.side_to_move() == c { 0 } else { 1 };
+            if distance(king, destination) <= defender_moves {
+                safe = false;
+                break;
+            }
+            current = destination;
+        }
+        if safe && advancement(current, c) == 7 {
+            return 22;
+        }
+    }
+    0
+}
+
+fn endgame_king(b: &Board, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
+    let scale = 12 - phase_of(b, !c);
+    if scale == 0 {
+        return 0;
+    }
+    let k = b.king(c);
+    let file = k.file() as i32;
+    let rank = k.rank() as i32;
+    let center = (file - 3).abs().min((file - 4).abs()) + (rank - 3).abs().min((rank - 4).abs());
+    let active = 4 * (6 - center);
+    let escort = own
+        .into_iter()
+        .filter_map(|p| ahead(p, c))
+        .map(|target| (12 - 3 * distance(k, target)).max(0))
+        .max()
+        .unwrap_or(0);
+    let blockade = enemy
+        .into_iter()
+        .filter_map(|p| ahead(p, !c))
+        .map(|target| (10 - 2 * distance(k, target)).max(0))
+        .max()
+        .unwrap_or(0);
+    // Direct opposition matters in pawn endings, but is not a guaranteed win.
+    let other = b.king(!c);
+    let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
+        && !own.is_empty()
+        && (k.file() == other.file() || k.rank() == other.rank())
+        && distance(k, other) == 2
+        && b.side_to_move() != c
+    {
+        8
+    } else {
+        0
+    };
+    (active + escort + blockade + opposition) * scale / 12
+}
+fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
+    let phase = phase_of(b, !c);
+    let shelter = king_shelter(b, c);
+    let zone = get_king_moves(b.king(c)) | b.king(c).bitboard();
+    let danger = pop(info.all[(!c) as usize] & zone);
+    // Exposure becomes more serious when the enemy is able to attack.
+    let exposure = (shelter + (shelter * danger / 12).min(40)) * phase / 12;
+    endgame_king(b, c, own, enemy) - exposure
+}
+/// A source-aligned candidate: the five published categories remain the
+/// only terms. All contextual weights are explicit engineering hypotheses,
+/// not a numerical evaluation function authored by Seirawan.
+pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
+    let info = PositionInfo::new(b);
+    let own = seirawan_material(b, c);
+    let enemy = seirawan_material(b, !c);
+    let delta = own - enemy;
+    let phase = phase_of(b, c) + phase_of(b, !c);
+    let space = info.raw_space(b, c);
+    let other_space = info.raw_space(b, !c);
+    let passers = passed_pawns(b, c);
+    let other_passers = passed_pawns(b, !c);
+    // A small move-right premium, more relevant when the center isn't locked.
+    // It vanishes in pure pawn endings, where opposition may reverse its value.
+    let tempo = (5 - central_locks(b)) * phase / 24;
+    let initiative = if b.side_to_move() == c { tempo } else { -tempo };
+    Terms {
+        force: delta
+            + round_ratio(100 * delta, own + enemy + 100)
+            + king_sector_advantage(b, &info, c)
+            - king_sector_advantage(b, &info, !c)
+            + weak_target_force(b, &info, c)
+            - weak_target_force(b, &info, !c),
+        time: round_ratio(
+            5 * (effective_development(b, &info, c) - effective_development(b, &info, !c)) * phase,
+            24,
+        ) + initiative
+            + free_pawn_race(b, c, passers)
+            - free_pawn_race(b, !c, other_passers),
+        space: round_ratio(100 * (space - other_space), space + other_space + 12)
+            + rook_file_activity(b, &info, c)
+            - rook_file_activity(b, &info, !c),
+        pawn_structure: refined_pawns(b, &info, c, passers)
+            - refined_pawns(b, &info, !c, other_passers),
+        king_safety: king_position(b, &info, c, passers, other_passers)
+            - king_position(b, &info, !c, other_passers, passers),
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+    #[test]
+    fn published_force_values() {
+        let b: Board = "7k/ppp5/8/8/8/2N5/8/K7 w - - 0 1".parse().unwrap();
+        assert_eq!(seirawan_material(&b, Color::White), 300);
+        assert_eq!(seirawan_material(&b, Color::Black), 300);
+    }
+    #[test]
+    fn published_space_examples() {
+        // Play Winning Chess, ch. 4, illustrative examples 24 and 25.
+        let belotti: Board = "rn1qkb1r/4pp1p/3p1np1/2pP4/4P3/2N5/PP3PPP/R1BQ1KNR w - - 0 1"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            (
+                seirawan_space_count(&belotti, Color::White),
+                seirawan_space_count(&belotti, Color::Black)
+            ),
+            (10, 7)
+        );
+        let treybal: Board = "6rr/1pqbkn1p/1Pp1p1pP/2Pp1pP1/3P1P2/Q2BPN2/5K1R/7R b - - 0 1"
+            .parse()
+            .unwrap();
+        assert_eq!(
+            (
+                seirawan_space_count(&treybal, Color::White),
+                seirawan_space_count(&treybal, Color::Black)
+            ),
+            (23, 5)
+        );
+    }
+    #[test]
+    fn effective_development_rewards_useful_mobility() {
+        let mut rim = Board::default();
+        let mut center = Board::default();
+        rim.play_unchecked(cozy_chess::util::parse_uci_move(&rim, "b1a3").unwrap());
+        center.play_unchecked(cozy_chess::util::parse_uci_move(&center, "g1f3").unwrap());
+        assert!(
+            seirawan_terms(&center, Color::White).time > seirawan_terms(&rim, Color::White).time
+        );
+    }
+    #[test]
+    fn local_force_is_distinct_from_global_material() {
+        let b: Board = "r5k1/1b6/8/q6Q/8/3B4/8/5RK1 w - - 0 1".parse().unwrap();
+        assert_eq!(
+            seirawan_material(&b, Color::White),
+            seirawan_material(&b, Color::Black)
+        );
+        let info = PositionInfo::new(&b);
+        assert!(
+            king_sector_advantage(&b, &info, Color::White)
+                > king_sector_advantage(&b, &info, Color::Black)
+        );
+    }
+    #[test]
+    fn free_pawn_race_is_conservative() {
+        let b: Board = "7k/8/P7/8/8/8/8/K7 w - - 0 1".parse().unwrap();
+        assert!(free_pawn_race(&b, Color::White, passed_pawns(&b, Color::White)) > 0);
+        let blocked: Board = "1k6/8/P7/8/8/8/8/K7 w - - 0 1".parse().unwrap();
+        assert_eq!(
+            free_pawn_race(&blocked, Color::White, passed_pawns(&blocked, Color::White)),
+            0
+        );
+    }
+    #[test]
+    fn detect_backward_pawn_and_endgame_king_activity() {
+        let b: Board = "7k/8/8/2p1p3/2P1P3/3P4/8/K7 w - - 0 1".parse().unwrap();
+        assert!(backward_pawn(
+            &b,
+            &PositionInfo::new(&b),
+            Color::White,
+            Square::D3
+        ));
+        let corner: Board = "7k/7p/8/8/4P3/8/8/K7 w - - 0 1".parse().unwrap();
+        let active: Board = "7k/7p/8/3K4/4P3/8/8/8 w - - 0 1".parse().unwrap();
+        assert!(
+            seirawan_terms(&active, Color::White).king_safety
+                > seirawan_terms(&corner, Color::White).king_safety
+        );
+    }
+}
+
 pub fn evaluate(b: &Board, mode: Mode) -> i32 {
     let c = b.side_to_move();
     match mode {
         Mode::Material => material(b, c) - material(b, !c),
         Mode::Four => legacy_terms(b, c).sum() - legacy_terms(b, !c).sum(),
         Mode::Five => relative_terms(b, c).sum(),
+        Mode::Seirawan => seirawan_terms(b, c).sum(),
     }
 }
 pub fn insufficient(b: &Board) -> bool {
