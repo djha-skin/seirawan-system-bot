@@ -1,7 +1,8 @@
 //! The five Seirawan-inspired positional terms, directly ported from engine.py.
 use cozy_chess::{
-    get_bishop_moves, get_king_moves, get_knight_moves, get_pawn_attacks, get_rook_moves, BitBoard,
-    Board, Color, Piece, Square,
+    get_between_rays, get_bishop_moves, get_bishop_rays, get_king_moves, get_knight_moves,
+    get_line_rays, get_pawn_attacks, get_rook_moves, get_rook_rays, BitBoard, Board, Color, Piece,
+    Square,
 };
 
 pub const VALUES: [i32; 6] = [100, 320, 330, 500, 900, 0];
@@ -435,12 +436,50 @@ impl PawnCache {
         seirawan_terms_with_pawns(b, b.side_to_move(), facts).sum()
     }
 }
+/// Absolute pins, independent of whose turn it is. Cozy caches the
+/// current king's blockers, including enemy discovered-check blockers;
+/// intersect with our color to keep only pieces legally pinned to our king.
+#[inline]
+fn absolute_pins(b: &Board, c: Color) -> BitBoard {
+    let own = b.colors(c);
+    if c == b.side_to_move() {
+        return b.pinned() & own;
+    }
+    let king = b.king(c);
+    let queens = b.pieces(Piece::Queen);
+    let sliders = b.colors(!c)
+        & ((get_bishop_rays(king) & (b.pieces(Piece::Bishop) | queens))
+            | (get_rook_rays(king) & (b.pieces(Piece::Rook) | queens)));
+    let occupied = b.occupied();
+    let mut pinned = BitBoard::EMPTY;
+    for pinner in sliders {
+        let blockers = get_between_rays(king, pinner) & occupied;
+        if blockers.len() == 1 {
+            pinned |= blockers & own;
+        }
+    }
+    pinned
+}
+
+/// Positional influence excludes off-ray reach of absolutely pinned
+/// pieces. The actual attack map must remain geometric: even a pinned
+/// piece attacks squares for king legality (FIDE rule 3.1.3).
+#[inline]
+fn space_reach(b: &Board, c: Color, pinned: BitBoard, s: Square, a: BitBoard) -> BitBoard {
+    if pinned.has(s) {
+        a & get_line_rays(b.king(c), s)
+    } else {
+        a
+    }
+}
+
 struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
     all: [BitBoard; 2],
     pawn_attacks: [BitBoard; 2],
     space: [i32; 2],
+    pinned: [BitBoard; 2],
     king_force: [[i32; 2]; 2], // [participant color][king color]
     isolated: [BitBoard; 2],
     backward: [BitBoard; 2],
@@ -457,6 +496,10 @@ impl PositionInfo {
             all: [BitBoard::EMPTY; 2],
             pawn_attacks: pawn_facts.attacks,
             space: [0; 2],
+            pinned: [
+                absolute_pins(b, Color::White),
+                absolute_pins(b, Color::Black),
+            ],
             king_force: [[0; 2]; 2],
             isolated: pawn_facts.isolated,
             backward: pawn_facts.backward,
@@ -482,7 +525,8 @@ impl PositionInfo {
                     let value = SEIRAWAN_VALUES[piece as usize];
                     info.values[s as usize] = value;
                     let reach = a | s.bitboard();
-                    info.space[c as usize] += pop(a & enemy_half(c));
+                    info.space[c as usize] +=
+                        pop(space_reach(b, c, info.pinned[c as usize], s, a) & enemy_half(c));
                     // King value is zero here (mate is scored by search).
                     info.king_force[c as usize][0] +=
                         value * (!(reach & zones[0]).is_empty()) as i32;
@@ -613,7 +657,10 @@ fn rook_file_activity(b: &Board, info: &PositionInfo, c: Color) -> i32 {
         .map(|s| {
             let file = file_mask(s.file() as usize);
             if !(pawns & file).is_empty()
-                || (info.attacks[s as usize] & file & !b.colors(c)).is_empty()
+                || (space_reach(b, c, info.pinned[c as usize], s, info.attacks[s as usize])
+                    & file
+                    & !b.colors(c))
+                .is_empty()
             {
                 0
             } else if (enemy & file).is_empty() {
@@ -977,14 +1024,20 @@ mod source_tests {
     #[test]
     fn cached_pawn_facts_preserve_frozen_scores() {
         let mut cache = PawnCache::default();
-        for (line, frozen) in include_str!("../tests/reference.tsv")
+        for ((line, frozen), space) in include_str!("../tests/reference.tsv")
             .lines()
             .zip(include_str!("../tests/source-aligned.tsv").lines())
+            .zip(include_str!("../tests/source-aligned-space-v013.tsv").lines())
         {
             let board: Board = line.split('\t').next().unwrap().parse().unwrap();
             let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
             let actual = seirawan_terms_with_pawns(&board, Color::White, cache.get(&board));
-            assert_eq!(&actual.values()[..4], &expected[..4], "{board}");
+            assert_eq!(
+                [actual.force, actual.time, actual.pawn_structure],
+                [expected[0], expected[1], expected[3]],
+                "{board}"
+            );
+            assert_eq!(actual.space, space.parse::<i32>().unwrap(), "{board}");
             assert_eq!(actual, seirawan_terms(&board, Color::White), "{board}");
             if queenless_king_blend(&board) == 0 {
                 assert_eq!(actual.king_safety, expected[4], "{board}");
@@ -1046,6 +1099,152 @@ mod source_tests {
         assert_eq!(&a.values()[..4], &r.values()[..4]);
         assert!(a.king_safety >= r.king_safety + 15);
     }
+    #[test]
+    fn pin_space_restricts_only_absolute_pins_symmetrically() {
+        // Each valid non-check position is tested with either side to move:
+        // this exercises both the cached and off-turn pin detection.
+        let cases: &[(&str, Square, Color, &[Square], bool)] = &[
+            (
+                "r2k3r/1p1b4/2p2p2/p1b1p2p/P1B1P2N/7P/1PP2PP1/2RR2K1",
+                Square::D7,
+                Color::Black,
+                &[],
+                true,
+            ),
+            (
+                "4r2k/8/8/8/4N3/8/8/4K3",
+                Square::E4,
+                Color::White,
+                &[],
+                true,
+            ),
+            (
+                "7k/8/7b/8/8/4B3/3K4/8",
+                Square::E3,
+                Color::White,
+                &[Square::D2, Square::F4, Square::G5, Square::H6],
+                true,
+            ),
+            (
+                "4r2k/8/8/8/4R3/8/8/4K3",
+                Square::E4,
+                Color::White,
+                &[
+                    Square::E1,
+                    Square::E2,
+                    Square::E3,
+                    Square::E5,
+                    Square::E6,
+                    Square::E7,
+                    Square::E8,
+                ],
+                true,
+            ),
+            (
+                "7k/8/8/8/6b1/5P2/4K3/8",
+                Square::F3,
+                Color::White,
+                &[Square::G4],
+                true,
+            ),
+            (
+                "4r2k/8/8/8/4P3/8/8/4K3",
+                Square::E4,
+                Color::White,
+                &[],
+                true,
+            ),
+            // A relative pin to a queen, an enemy blocking discovered check,
+            // and a ray with two blockers are not absolute pins.
+            (
+                "4r2k/8/8/8/4N3/8/4Q3/K7",
+                Square::E4,
+                Color::White,
+                &[],
+                false,
+            ),
+            (
+                "4r2k/8/8/8/4n3/8/8/4K3",
+                Square::E4,
+                Color::Black,
+                &[],
+                false,
+            ),
+            (
+                "4r2k/8/8/8/4N3/4P3/8/4K3",
+                Square::E4,
+                Color::White,
+                &[],
+                false,
+            ),
+            (
+                "7k/8/8/8/4N3/2P5/8/K7",
+                Square::E4,
+                Color::White,
+                &[],
+                false,
+            ),
+        ];
+        for &(placement, square, color, ray, is_pinned) in cases {
+            for turn in ["w", "b"] {
+                let b: Board = format!("{placement} {turn} - - 0 23").parse().unwrap();
+                let info = PositionInfo::new(&b);
+                let geometric = attacks(&b, square, color);
+                let expected = if is_pinned {
+                    ray.iter()
+                        .fold(BitBoard::EMPTY, |mask, sq| mask | sq.bitboard())
+                } else {
+                    geometric
+                };
+                assert_eq!(info.pinned[color as usize].has(square), is_pinned, "{b}");
+                assert_eq!(
+                    space_reach(&b, color, info.pinned[color as usize], square, geometric),
+                    expected,
+                    "{b}"
+                );
+                assert_eq!(info.attacks[square as usize], geometric);
+                assert_eq!(info.all[color as usize] & geometric, geometric);
+            }
+        }
+    }
+
+    #[test]
+    fn pin_space_does_not_change_king_attacks_or_count_impossible_rook_file() {
+        // Even an absolutely pinned knight attacks d6 for enemy king legality.
+        let b: Board = "4r3/8/2k5/8/4N3/8/8/4K3 b - - 0 1".parse().unwrap();
+        let info = PositionInfo::new(&b);
+        assert!(info.attacks[Square::E4 as usize].has(Square::D6));
+        assert!(!space_reach(
+            &b,
+            Color::White,
+            info.pinned[0],
+            Square::E4,
+            info.attacks[Square::E4 as usize]
+        )
+        .has(Square::D6));
+        assert!(!b.is_legal(cozy_chess::util::parse_uci_move(&b, "c6d6").unwrap()));
+        // A rook pinned horizontally is not controlling its otherwise open
+        // vertical file for positional purposes, but its geometry stays intact.
+        let b: Board = "7k/8/8/8/K2R3r/8/8/8 w - - 0 1".parse().unwrap();
+        let info = PositionInfo::new(&b);
+        assert_eq!(rook_file_activity(&b, &info, Color::White), 0);
+        assert!(info.attacks[Square::D4 as usize].has(Square::D5));
+        assert!(space_reach(
+            &b,
+            Color::White,
+            info.pinned[0],
+            Square::D4,
+            info.attacks[Square::D4 as usize]
+        )
+        .has(Square::H4));
+        // A direct checker has no intervening pinned piece; its own influence
+        // is unaffected even while the other side must answer the check.
+        let b: Board = "4r2k/8/8/8/8/8/8/4K3 w - - 0 1".parse().unwrap();
+        let info = PositionInfo::new(&b);
+        assert!(info.pinned.iter().all(|p| p.is_empty()));
+        assert!(info.attacks[Square::E8 as usize].has(Square::E1));
+    }
+
     #[test]
     fn published_force_values() {
         let b: Board = "7k/ppp5/8/8/8/2N5/8/K7 w - - 0 1".parse().unwrap();

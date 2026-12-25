@@ -272,7 +272,7 @@ All five new terms are checked for antisymmetry on 1,164 reference positions.
 | --- | --- | --- |
 | Force | Relative global material and superior local force; printed nominal values 1/3/3/5/9 | Exact nominal values, a bounded simplification bias, concentration of distinct attackers/defenders in the enemy king sector or near an actionable weak pawn. Local counts are material-weighted once per piece, not per controlled square. |
 | Time | Purposeful turns, development and initiative; timing in pawn endings | Effective minor-piece mobility, central pawn development, connected rooks and castling, premature queen penalty, a small phase/center-sensitive move-right premium, and a conservative clear-passer race bonus. A static estimate, not a history-dependent tally of wasted moves. |
-| Space | Control of squares in the opponent's half; use of open lines | Existing raw space count unchanged (including multiple attacks and friendly defended squares); relative normalization and a small open/half-open rook-file bonus. |
+| Space | Control of squares in the opponent's half; use of open lines | Raw space count includes multiple attacks and friendly defended squares; since v0.13.0, absolutely pinned pieces count only influence along their king-pinner ray. Relative normalization and a small open/half-open rook-file bonus. |
 | Pawn structure | Durable weaknesses, passed pawns, pawn majorities and plans | Prior island/isolation/doubled/support terms, backward-pawn detection, actual attack or open-file pressure on weaknesses, only the leading doubled passer counted, reduced blockaded-passer bonus, connected passers, mobile distinct-file wing majority. |
 | King position | Safety while other pieces attack, active king in the ending | Phase-tapered shelter/exposure with enemy influence, progressively weighted centralization, king escort and enemy-passer blockade, a small direct-opposition bonus in pure pawn endings. Not an exact king-and-pawn oracle. |
 
@@ -688,3 +688,14 @@ the revised endgame. The pure pawn ending retained its chosen Kb4, with the
 expected revised score. Overall median CPU 0.665 → 0.660 seconds and nodes
 559,220 → 559,251; no material slowdown in this small sample. Timing is
 from a laptop, not the Pi. Both debug and release test suites passed.
+
+
+## v0.13.0 absolute pins and positional space
+
+Seirawan's [chess curriculum, pp. 190–194](https://saintlouischessclub.org/wp-content/uploads/2025/02/Yasser-Curriculum-Aug-2019.pdf#page=190) distinguishes a pin to the king (absolute) from a relative pin. For positional space only, mask off-ray influence of each absolutely pinned piece, irrespective of the side to move. A pinned slider retains influence along its pin ray, including the pinner and friendly defended squares; a pinned knight contributes no space, and a diagonally pinned pawn still counts its capture along that diagonal. The rook-file component similarly requires usable vertical influence along the pin ray. Relative pins, transient checks, pawn moves without captures and other legal-move filtering are not added to the space formula. This is a positional interpretation, not a new pin bonus or a formula prescribed by Seirawan.
+
+The geometric attack map stays intact (pinned pieces still attack squares for king legality), as do Force, Time, Pawn Structure, King Position, search and clocks. Both published space count examples stay exactly 10:7 and 23:5. Independent python-chess pin masks generate the new space reference with `python pin_space_fixtures.py`: 104 of 1,164 relative space scores change; all four other terms match the previous frozen scores. The historical v0.8/v0.12 fixtures are retained unchanged.
+
+Illustrative after-23.Bc4 position `r2k3r/1p1b4/2p2p2/p1b1p2p/P1B1P2N/7P/1PP2PP1/2RR2K1 b - - 0 23`: the bishop on d7 is pinned by Rd1 to Kd8, so Black's raw count drops 11→9 (White stays 14). The black space term changes −16→−22 cp; all other terms are identical. No extra pin penalty is used.
+
+On the same single laptop CPU, the 11-position UCI fixed-depth-five suite (3 repeats) used median 2.23→2.25 CPU seconds and 559,251→553,261 nodes. Median depth was five, all completed depths unchanged. Equal 500ms timed searches (2 repeats) also completed identical depths position by position; nodes 694,341→668,836 (median sums). This pilot indicates modest per-node overhead and no observed lost ply, not a strength or Elo measurement. Reproduce with `optimization_benchmark.py --before /path/to/v0.12.1/seirawan-system --depth 5 --repeats 3 --tactical --out results/pin-space-v013/fixed.json` and separately `--seconds 0.5 --repeats 2 --tactical --out results/pin-space-v013/timed.json`.
