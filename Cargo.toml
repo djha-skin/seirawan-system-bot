@@ -8,7 +8,7 @@ repository = "https://github.com/djha-skin/seirawan-system-bot"
 readme = "README.md"
 keywords = ["chess", "uci", "engine", "minimax"]
 categories = ["games", "command-line-utilities"]
-include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "tests/source-aligned-king-v012.tsv", "tests/source-aligned-space-v013.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "tests/source-aligned-king-v012.tsv", "tests/source-aligned-space-v013.tsv", "tests/source-aligned-time-v014.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 
 [dependencies]
 cozy-chess = "=0.3.4"

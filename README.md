@@ -271,7 +271,7 @@ All five new terms are checked for antisymmetry on 1,164 reference positions.
 | Element | Source-grounded idea | Implementation and limits |
 | --- | --- | --- |
 | Force | Relative global material and superior local force; printed nominal values 1/3/3/5/9 | Exact nominal values, a bounded simplification bias, concentration of distinct attackers/defenders in the enemy king sector or near an actionable weak pawn. Local counts are material-weighted once per piece, not per controlled square. |
-| Time | Purposeful turns, development and initiative; timing in pawn endings | Effective minor-piece mobility, central pawn development, connected rooks and castling, premature queen penalty, a small phase/center-sensitive move-right premium, and a conservative clear-passer race bonus. A static estimate, not a history-dependent tally of wasted moves. |
+| Time | Purposeful turns, development and initiative; timing in pawn endings | Effective minor-piece mobility, central pawn development, connected rooks and castling, premature queen penalty, modest queenless home-minor development debt while own rooks remain, a small phase/center-sensitive move-right premium, and a conservative clear-passer race bonus. A static estimate, not a history-dependent tally of wasted moves. |
 | Space | Control of squares in the opponent's half; use of open lines | Raw space count includes multiple attacks and friendly defended squares; since v0.13.0, absolutely pinned pieces count only influence along their king-pinner ray. Relative normalization and a small open/half-open rook-file bonus. |
 | Pawn structure | Durable weaknesses, passed pawns, pawn majorities and plans | Prior island/isolation/doubled/support terms, backward-pawn detection, actual attack or open-file pressure on weaknesses, only the leading doubled passer counted, reduced blockaded-passer bonus, connected passers, mobile distinct-file wing majority. |
 | King position | Safety while other pieces attack, active king in the ending | Phase-tapered shelter/exposure with enemy influence, progressively weighted centralization, king escort and enemy-passer blockade, a small direct-opposition bonus in pure pawn endings. Not an exact king-and-pawn oracle. |
@@ -763,3 +763,65 @@ identical depths and scores, 1,024,368 median aggregate nodes in both.
 Example completed depth-five rescue PV in the historical Nxd8 position:
 62.Qe3 Rd6 63.Qc5 Rfd7 64.Re5. The line is the engine's analysis, not a
 guarantee of the opponent's actual moves.
+
+
+### Completing minor development after a queen exchange
+
+Seirawan's own [curriculum, development section, pp. 215–216 and 246–247](https://saintlouischessclub.org/wp-content/uploads/2025/02/Yasser-Curriculum-Aug-2019.pdf#page=216)
+emphasizes mobilizing and coordinating the pieces rather than moving them
+without purpose. A queen exchange by itself need not finish development.
+The candidate Time term therefore adds a modest development debt only
+when **both queens are absent** and the side still has a rook:
+
+- Count only knights on their own b/g starting squares or bishops on their
+  own c/f starting squares. A returned home minor on a different square is
+  not penalized by this new rule.
+- Use the existing geometric targets minus friendly occupancy and opposing
+  pawn attacks. A home bishop with useful reach in enemy territory, or a
+  minor with at least four usable targets, has no additional debt. Three
+  targets incur one development unit; zero to two incur two.
+- Subtract the debt from useful-development units, using the existing
+  `5 × game-phase / 24` taper. This is about 5cp for two units at phase
+  12, vanishing with the side's last rook. It is not a new evaluation
+  category or a fixed penalty independent of material phase.
+
+These values are our modest engineering interpretation, not a numerical
+formula prescribed by Seirawan. Static placement cannot distinguish an
+unmoved piece from one that has intentionally returned to its original
+square, and "usable" means pawn-safe, not a guarantee against all enemy
+tactics. Material, the other four terms and ordinary search still decide
+whether a development move is safe. A regression where the only knight
+development square would hang to a rook avoids taking that move.
+
+The early-queen penalty, existing off-home mobility and phase taper,
+and Force, Space, Pawn Structure and King Position are unchanged. The
+new independent fixture from `development_time_fixtures.py` changes
+six of 1,164 historical static Time scores; other four frozen term scores
+and legal move lists remain identical. Targeted tests cover both colors,
+an active long-diagonal home bishop, inactive bishop, flexible/blocked
+knight, presence of a queen, and absence of an own rook.
+
+Independent holdout: `development_benchmark.py` selects the midpoint
+of asymmetric home-minor debt positions in each of 11 completed games from
+the frozen audit sample. All changed static scores matched the independent
+Python calculation (Time changes 1–9cp, all four other terms exact). At
+fixed depth five, all 11 root moves matched, 468,611→474,278 total nodes
+and 1.932→1.964 total wall seconds. At equal 800ms all completed depths
+matched (median six), 10/11 root moves stayed the same; the one changed
+choice in [rLGoPNDj](https://lichess.org/game/rLGoPNDj) was 13.Ne3→Bf4,
+activating a home bishop. A separate Stockfish 18, 180k-node check rated
+these two moves approximately −0.16 and +0.30 respectively. This is a
+safety spot check, not a tuned objective. The count of chosen moves reducing
+own home-minor debt rose from one to two in this small timed sample.
+
+General holdout (11 positions × 3 fixed-depth-five repeats): 33/33 scores
+and depths identical, median CPU 2.26→2.26s, nodes 553,329→556,781. Equal
+800ms (2 repeats) had 22/22 identical scores and depths, median CPU
+6.850→6.835s. No observed lost ply in these pilots, not an Elo claim.
+
+Generic analogous queenless position
+`r1b2rk1/ppp2ppp/8/2b1p3/4P3/2P5/PP2BPPP/RN3RK1 w - - 0 16`:
+White's Time term changes +4→0cp, with Force 0, Space −15, Pawn Structure
++6, King Position 0 all unchanged. Both choose 16.Rd1 at depth five, but
+the previous PV develops Nb1 later via 18.Na3, whereas the new PV includes
+17.Nd2 and 18.Nc4. This is a modest nudge, not a forced development move.

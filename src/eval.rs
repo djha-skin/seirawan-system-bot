@@ -612,6 +612,36 @@ fn central_locks(b: &Board) -> i32 {
     let k = b.colored_pieces(Color::Black, Piece::Pawn);
     pop(BitBoard(w.0 << 8) & k & (file_mask(3) | file_mask(4)))
 }
+/// A queen exchange does not finish development by itself. When a side
+/// still has a rook, a minor left on one of its original squares can remain
+/// a coordination liability. Exempt a home bishop with useful long reach,
+/// or a minor with at least four usable targets; discount a more flexible
+/// three-target minor. Apply the existing phase taper to these units.
+fn queenless_development_debt(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    if !b.pieces(Piece::Queen).is_empty() || b.colored_pieces(c, Piece::Rook).is_empty() {
+        return 0;
+    }
+    let rank = home_rank(c);
+    let start_knights = sq(1, rank).bitboard() | sq(6, rank).bitboard();
+    let start_bishops = sq(2, rank).bitboard() | sq(5, rank).bitboard();
+    let undeveloped = (b.colored_pieces(c, Piece::Knight) & start_knights)
+        | (b.colored_pieces(c, Piece::Bishop) & start_bishops);
+    let own = b.colors(c);
+    let unsafe_squares = info.pawn_attacks[(!c) as usize];
+    undeveloped
+        .into_iter()
+        .map(|s| {
+            let usable = info.attacks[s as usize] & !own & !unsafe_squares;
+            if !(usable & enemy_half(c)).is_empty() || usable.len() >= 4 {
+                0
+            } else if usable.len() == 3 {
+                1
+            } else {
+                2
+            }
+        })
+        .sum()
+}
 /// Useful deployment, rather than merely "has left the starting rank".
 fn effective_development(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     let home = rank_mask(home_rank(c));
@@ -626,6 +656,7 @@ fn effective_development(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     if !(b.colored_pieces(c, Piece::Queen) & !home).is_empty() {
         units -= 2 * pop(minors & home);
     }
+    units -= queenless_development_debt(b, info, c);
     let pawns = b.colored_pieces(c, Piece::Pawn);
     for f in [3, 4] {
         if !pawns.has(sq(f, pawn_rank(c))) && !(pawns & file_mask(f)).is_empty() {
@@ -1024,20 +1055,22 @@ mod source_tests {
     #[test]
     fn cached_pawn_facts_preserve_frozen_scores() {
         let mut cache = PawnCache::default();
-        for ((line, frozen), space) in include_str!("../tests/reference.tsv")
+        for (((line, frozen), space), time) in include_str!("../tests/reference.tsv")
             .lines()
             .zip(include_str!("../tests/source-aligned.tsv").lines())
             .zip(include_str!("../tests/source-aligned-space-v013.tsv").lines())
+            .zip(include_str!("../tests/source-aligned-time-v014.tsv").lines())
         {
             let board: Board = line.split('\t').next().unwrap().parse().unwrap();
             let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
             let actual = seirawan_terms_with_pawns(&board, Color::White, cache.get(&board));
             assert_eq!(
-                [actual.force, actual.time, actual.pawn_structure],
-                [expected[0], expected[1], expected[3]],
+                [actual.force, actual.pawn_structure],
+                [expected[0], expected[3]],
                 "{board}"
             );
             assert_eq!(actual.space, space.parse::<i32>().unwrap(), "{board}");
+            assert_eq!(actual.time, time.parse::<i32>().unwrap(), "{board}");
             assert_eq!(actual, seirawan_terms(&board, Color::White), "{board}");
             if queenless_king_blend(&board) == 0 {
                 assert_eq!(actual.king_safety, expected[4], "{board}");
@@ -1275,6 +1308,56 @@ mod source_tests {
             (23, 5)
         );
     }
+    #[test]
+    fn queenless_development_debt_is_small_and_contextual() {
+        let cases: &[(&str, Color, i32)] = &[
+            // Knight still on its original square: two useful moves.
+            ("6kr/8/8/8/8/2P5/PP6/RN4K1 w - - 0 1", Color::White, 2),
+            // Three targets slightly reduce its debt.
+            ("6kr/8/8/8/8/8/PP6/RN4K1 w - - 0 1", Color::White, 1),
+            // Developed knight, or a knight on a non-original home square.
+            ("6kr/8/8/8/8/2P5/PP1N4/R5K1 w - - 0 1", Color::White, 0),
+            ("6kr/8/8/8/8/2P5/PP6/R4NK1 w - - 0 1", Color::White, 0),
+            // Bishop with open diagonal, versus idle blocked home bishop.
+            ("6kr/8/8/8/8/8/8/R1B3K1 w - - 0 1", Color::White, 0),
+            ("6kr/8/8/8/8/8/1P1P4/R1B3K1 w - - 0 1", Color::White, 2),
+            // No own rook, or a queen remains: no extra debt.
+            ("6kr/8/8/8/8/2P5/PP6/1N4K1 w - - 0 1", Color::White, 0),
+            ("q5kr/8/8/8/8/2P5/PP6/RN4K1 w - - 0 1", Color::White, 0),
+            // Mirror the undeveloped knight for Black.
+            ("rn4k1/pp6/2p5/8/8/8/8/6KR b - - 0 1", Color::Black, 2),
+        ];
+        for &(fen, color, expected) in cases {
+            let b: Board = fen.parse().unwrap();
+            let info = PositionInfo::new(&b);
+            assert_eq!(
+                queenless_development_debt(&b, &info, color),
+                expected,
+                "{b}"
+            );
+        }
+    }
+    #[test]
+    fn modest_home_development_debt_does_not_force_a_hanging_knight() {
+        // Only d2 is an available knight destination, where ...Rxd2 wins
+        // it immediately. The modest Time penalty must not outweigh force.
+        let b: Board = "3r2k1/8/8/8/8/P1P5/8/RN4K1 w - - 0 1".parse().unwrap();
+        let info = PositionInfo::new(&b);
+        assert_eq!(queenless_development_debt(&b, &info, Color::White), 2);
+        let mut s = crate::search::Search::new(
+            Mode::Seirawan,
+            3,
+            None,
+            None,
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let r = s.run(&b, &[b.clone()], |_| {});
+        assert!(r.mv.is_some_and(|m| b.is_legal(m)));
+        assert_ne!(crate::search::uci_move(&b, r.mv.unwrap()), "b1d2");
+    }
+
     #[test]
     fn effective_development_rewards_useful_mobility() {
         let mut rim = Board::default();
