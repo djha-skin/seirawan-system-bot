@@ -47,7 +47,8 @@ def run(binary, positions, limit, threads):
             move=info["pv"][0]
             assert move in b.legal_moves
             rows.append(dict(fen=b.fen(),score=info["score"].pov(b.turn).score(mate_score=100000),
-                             move=move.uci(),nodes=info["nodes"],depth=info["depth"]))
+                             move=move.uci(),nodes=info["nodes"],depth=info["depth"],
+                             diagnostics=info.get("string","")))
         return dict(positions=rows,cpu_seconds=cpu(pid)-before,wall_seconds=time.monotonic()-started)
 
 

@@ -181,6 +181,9 @@ pub struct Search {
     quiescence: bool,
     cache: bool,
     pvs: bool,
+    lazy_preferred: bool,
+    pub lazy_preferred_tried: u64,
+    pub lazy_preferred_cutoffs: u64,
     pub nodes: u64,
     pub qnodes: u64,
     pub tt_hits: u64,
@@ -220,6 +223,9 @@ impl Search {
             quiescence,
             cache,
             pvs: true,
+            lazy_preferred: true,
+            lazy_preferred_tried: 0,
+            lazy_preferred_cutoffs: 0,
             nodes: 0,
             qnodes: 0,
             tt_hits: 0,
@@ -359,6 +365,16 @@ impl Search {
         ply: usize,
         tactical_only: bool,
     ) -> Vec<Candidate> {
+        self.ordered_except(b, prefer, ply, tactical_only, None)
+    }
+    fn ordered_except(
+        &self,
+        b: &Board,
+        prefer: Option<Move>,
+        ply: usize,
+        tactical_only: bool,
+        except: Option<Move>,
+    ) -> Vec<Candidate> {
         let mut v = Vec::with_capacity(if tactical_only { 12 } else { 40 });
         let color = b.side_to_move();
         let checked = !b.checkers().is_empty();
@@ -369,6 +385,9 @@ impl Search {
         };
         b.generate_moves(|ms| {
             for mv in ms {
+                if except == Some(mv) {
+                    continue;
+                }
                 let victim = capture_piece(b, mv);
                 let capture = victim.is_some();
                 let promotion = mv.promotion.is_some();
@@ -419,17 +438,17 @@ impl Search {
         v.sort_unstable_by(|a, b| b.key.cmp(&a.key));
         v
     }
-    fn remember_cutoff(&mut self, b: &Board, m: &Candidate, ply: usize, depth: usize) {
-        if !self.cache || m.capture || m.mv.promotion.is_some() {
+    fn remember_cutoff(&mut self, b: &Board, mv: Move, capture: bool, ply: usize, depth: usize) {
+        if !self.cache || capture || mv.promotion.is_some() {
             return;
         }
         if let Some(ks) = self.killers.get_mut(ply) {
-            if ks[0] != Some(m.mv) {
+            if ks[0] != Some(mv) {
                 ks[1] = ks[0];
-                ks[0] = Some(m.mv);
+                ks[0] = Some(mv);
             }
         }
-        let h = self.history.entry((b.side_to_move(), m.mv)).or_default();
+        let h = self.history.entry((b.side_to_move(), mv)).or_default();
         *h = (*h + (depth * depth) as i32).min(1000000);
     }
     fn qsearch(
@@ -583,13 +602,46 @@ impl Search {
                 None
             }
         });
-        let moves = self.ordered(b, pref, ply, false);
-        if let Some(v) = terminal(b, hist, ply, !moves.is_empty()) {
-            return Ok(v);
-        }
+        // At an interior null-window node, the legal TT/preferred move was
+        // already first in the eager ordering. Search it directly: if it
+        // proves a cutoff, no other children need to be built or sorted.
+        // If it fails, search every other move with the ordinary priorities.
+        // Repetition and 50-move rules are checked before the early probe.
+        let early = pref.filter(|&mv| self.lazy_preferred && alpha + 1 == beta && b.is_legal(mv));
         let mut best = -MATE;
         let mut best_move = None;
-        for (index, m) in moves.into_iter().enumerate() {
+        if let Some(mv) = early {
+            if let Some(v) = terminal(b, hist, ply, true) {
+                return Ok(v);
+            }
+            let capture = capture_piece(b, mv).is_some();
+            let mut child = b.clone();
+            child.play_unchecked(mv);
+            self.lazy_preferred_tried += 1;
+            hist.push(child.clone());
+            let score = self.negamax(&child, hist, depth - 1, -beta, -alpha, ply + 1);
+            hist.pop();
+            best = -score?;
+            best_move = Some(mv);
+            alpha = alpha.max(best);
+            if alpha >= beta {
+                self.lazy_preferred_cutoffs += 1;
+                self.remember_cutoff(b, mv, capture, ply, depth);
+            }
+        }
+        let moves = if early.is_some() && alpha >= beta {
+            Vec::new()
+        } else {
+            let moves = self.ordered_except(b, pref, ply, false, early);
+            if early.is_none() {
+                if let Some(v) = terminal(b, hist, ply, !moves.is_empty()) {
+                    return Ok(v);
+                }
+            }
+            moves
+        };
+        for (ordinal, m) in moves.into_iter().enumerate() {
+            let index = ordinal + usize::from(early.is_some());
             hist.push(m.child.clone());
             // Principal variation search: later moves only need to prove
             // they can improve alpha. Re-search any promising non-cutoff
@@ -615,7 +667,7 @@ impl Search {
             }
             alpha = alpha.max(score);
             if alpha >= beta {
-                self.remember_cutoff(b, &m, ply, depth);
+                self.remember_cutoff(b, m.mv, m.capture, ply, depth);
                 break;
             }
         }
@@ -880,6 +932,7 @@ impl Search {
                     self.cache,
                 );
                 worker.pvs = self.pvs;
+                worker.lazy_preferred = self.lazy_preferred;
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
                 worker.table = self.table.clone();
@@ -962,6 +1015,11 @@ impl Search {
         self.tt_cutoffs += workers.iter().map(|w| w.tt_cutoffs).sum::<u64>();
         self.tt_prior_hits += workers.iter().map(|w| w.tt_prior_hits).sum::<u64>();
         self.tt_prior_cutoffs += workers.iter().map(|w| w.tt_prior_cutoffs).sum::<u64>();
+        self.lazy_preferred_tried += workers.iter().map(|w| w.lazy_preferred_tried).sum::<u64>();
+        self.lazy_preferred_cutoffs += workers
+            .iter()
+            .map(|w| w.lazy_preferred_cutoffs)
+            .sum::<u64>();
         result.nodes = self.nodes;
         result.qnodes = self.qnodes;
         result
@@ -1090,6 +1148,78 @@ mod tests {
             true,
         )
         .run(b, &[], |_| {})
+    }
+    #[test]
+    fn lazy_preferred_uses_cutoff_and_searches_remainder() {
+        let b = Board::default();
+        let pref = legal_moves(&b)[0];
+        for beta in [-200, 200] {
+            let mut a = Search::new(
+                Mode::Material,
+                2,
+                None,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                true,
+                true,
+            );
+            let mut c = Search::new(
+                Mode::Material,
+                2,
+                None,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                true,
+                true,
+            );
+            c.lazy_preferred = false;
+            a.preferred.insert(b.hash(), pref);
+            c.preferred.insert(b.hash(), pref);
+            let x = a
+                .negamax(&b, &mut vec![b.clone()], 2, beta - 1, beta, 1)
+                .unwrap();
+            let y = c
+                .negamax(&b, &mut vec![b.clone()], 2, beta - 1, beta, 1)
+                .unwrap();
+            assert_eq!(x, y);
+            assert!(a.lazy_preferred_tried >= 1);
+            if beta < 0 {
+                assert!(a.lazy_preferred_cutoffs >= 1);
+            } else {
+                assert_eq!(a.lazy_preferred_cutoffs, 0);
+            }
+        }
+    }
+    #[test]
+    fn lazy_preferred_agrees_with_eager_exact_search() {
+        let b: Board = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 4"
+            .parse()
+            .unwrap();
+        let mut a = Search::new(
+            Mode::Seirawan,
+            5,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let mut c = Search::new(
+            Mode::Seirawan,
+            5,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        c.lazy_preferred = false;
+        let a = a.run(&b, &[b.clone()], |_| {});
+        let c = c.run(&b, &[b.clone()], |_| {});
+        assert_eq!(
+            (a.depth, a.score, a.upper_bound),
+            (c.depth, c.score, c.upper_bound)
+        );
     }
     #[test]
     fn check_only_proof_perpetual_and_limits() {

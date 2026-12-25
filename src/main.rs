@@ -645,8 +645,9 @@ fn main() {
                         }
                     });
                     emit(&format!(
-                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {}",
-                        s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs
+                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {}",
+                        s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs,
+                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs
                     ));
                     if let (Some(plan), Some(target)) = (adaptive_plan, s.adaptive_target()) {
                         settle_clock(
