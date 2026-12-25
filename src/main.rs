@@ -195,7 +195,11 @@ fn score_string(r: SearchResult) -> String {
             ((MATE - r.score.abs() + 1) / 2) * r.score.signum()
         )
     } else {
-        format!("cp {}", r.score)
+        format!(
+            "cp {}{}",
+            r.score,
+            if r.upper_bound { " upperbound" } else { "" }
+        )
     }
 }
 fn main() {

@@ -699,3 +699,46 @@ The geometric attack map stays intact (pinned pieces still attack squares for ki
 Illustrative after-23.Bc4 position `r2k3r/1p1b4/2p2p2/p1b1p2p/P1B1P2N/7P/1PP2PP1/2RR2K1 b - - 0 23`: the bishop on d7 is pinned by Rd1 to Kd8, so Black's raw count drops 11→9 (White stays 14). The black space term changes −16→−22 cp; all other terms are identical. No extra pin penalty is used.
 
 On the same single laptop CPU, the 11-position UCI fixed-depth-five suite (3 repeats) used median 2.23→2.25 CPU seconds and 559,251→553,261 nodes. Median depth was five, all completed depths unchanged. Equal 500ms timed searches (2 repeats) also completed identical depths position by position; nodes 694,341→668,836 (median sums). This pilot indicates modest per-node overhead and no observed lost ply, not a strength or Elo measurement. Reproduce with `optimization_benchmark.py --before /path/to/v0.12.1/seirawan-system --depth 5 --repeats 3 --tactical --out results/pin-space-v013/fixed.json` and separately `--seconds 0.5 --repeats 2 --tactical --out results/pin-space-v013/timed.json`.
+
+## v0.14.0 bounded root check-only proof (candidate)
+
+A [completed-game audit](rookie-audit.md) screened 1,313 non-forced decisions in
+20 rated games. It exposed a particularly striking perpetual-check error:
+the engine preferred 62.Nxd8 with a large material advantage, but Black's
+forcing queen checks could guarantee a draw. Adding quiet checks throughout
+quiescence helped a few shallow cases but raised fixed-depth cost 65% and
+lost plies at equal wall time. That experiment was rejected.
+
+Instead, after a completed root iteration of depth ≥3, if its proposed move
+scores at least +150cp (and is not a search-proved mate), verify whether the
+opponent has a check-only strategy that guarantees at least a draw, against
+**every** legal defender response. Attacker nodes require one proved check;
+defender nodes require all legal evasions to be proved. A terminal mate for
+the attacker, stalemate, insufficient material or draw under the engine's
+existing exact-repetition/50-move rules proves the bound; mate of the attacker
+does not. Every candidate proof has a 256-node / 14-ply ceiling and honors
+the normal shared node, time and external-stop limits. Hitting a limit or
+finding no strategy is unknown, never positive proof. The full game history
+and each path move are included. Results are cached per root choice, never
+transferred to unrelated roots or stored in the transposition table.
+
+A proven root choice cannot score above a draw. This is only an **upper
+bound**, not proof that the bot can force a draw itself. An ordinary root
+re-search looks for a positive alternative among moves without such a proof,
+using no synthetic alpha lower bound. If no positive alternative completes,
+the original legal move may be retained with UCI `score cp 0 upperbound`;
+an interrupted deeper rescue preserves an earlier completed positive
+alternative when available. This does not alter the evaluator, qsearch,
+geometric clocks or ponder setup. It catches only forcing check-only
+sequences, not all tactical threats. No score is learned from Stockfish.
+
+The final local depth-five UCI holdout (11 positions, 3 repeats, single
+laptop CPU) used 2.26→2.27 median CPU seconds, 553,261→553,329 nodes,
+all 33 scores and depths matched. Equal 800ms runs kept median depth
+five; repeated trials showed at most one lost ply in one pawn-ending
+run, within timing variability. On the actual perpetual-check regression,
+the old binary chose Nxd8 at depth five (+11.69), the proof version Qe3
+(+8.35). Under the same 800ms the old version reached six plies but
+still chose Nxd8; the proof version reached five and selected Qe3.
+The extra root verification costs time specifically on proved cases;
+this is a single targeted fix, not a general Elo improvement.

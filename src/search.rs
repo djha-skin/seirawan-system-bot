@@ -17,6 +17,11 @@ pub const MATE: i32 = 100000;
 const CACHE_LIMIT: usize = 32768;
 const Q_CAPTURE_PLIES: usize = 6;
 const Q_HARD_PLIES: usize = 8;
+// A selective root-only proof; no changes to the static evaluator or qsearch.
+const ROOT_PROOF_MIN_DEPTH: usize = 3;
+const ROOT_PROOF_MIN_SCORE: i32 = 150;
+const ROOT_PROOF_PLIES: usize = 14;
+const ROOT_PROOF_NODES: usize = 256;
 #[derive(Clone, Copy, Debug)]
 pub struct SearchResult {
     pub mv: Option<Move>,
@@ -24,6 +29,8 @@ pub struct SearchResult {
     pub depth: usize,
     pub nodes: u64,
     pub qnodes: u64,
+    /// A forced check sequence proves only an upper bound of draw, not a draw guarantee.
+    pub upper_bound: bool,
 }
 #[derive(Clone, Copy, Debug)]
 struct Stopped;
@@ -145,6 +152,7 @@ pub struct Search {
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
     history: HashMap<(Color, Move), i32>,
+    root_proofs: HashMap<Move, bool>,
 }
 impl Search {
     pub fn new(
@@ -182,6 +190,7 @@ impl Search {
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
             history: HashMap::new(),
+            root_proofs: HashMap::new(),
         }
     }
     /// Total search workers, including the calling search thread.
@@ -527,6 +536,153 @@ impl Search {
         }
         Ok(best)
     }
+    /// Can the attacker force at least a draw using checks alone against
+    /// every legal response? False means unknown, not a refutation. This
+    /// uses the exact same terminal rules and entire path history as search.
+    /// Attacker OR / defender AND; depth, node and clock limits can never
+    /// produce a positive proof. A checkmated attacker is not a proof.
+    fn check_only_proof(
+        &mut self,
+        b: &Board,
+        hist: &mut Vec<Board>,
+        attacker: Color,
+        plies: usize,
+        budget: &mut usize,
+    ) -> bool {
+        if *budget == 0 || self.tick().is_err() {
+            return false;
+        }
+        *budget -= 1;
+        let checked = !b.checkers().is_empty();
+        let has_moves = b.generate_moves(|_| true);
+        if let Some(score) = terminal(b, hist, 0, has_moves) {
+            return score == 0 || (score < 0 && b.side_to_move() != attacker);
+        }
+        if plies == 0 {
+            return false;
+        }
+        if b.side_to_move() == attacker {
+            // Capture-checks first; all legal checks, including quiet checks
+            // and discovered checks; no nonchecking attacker move is proof.
+            for m in self.ordered(b, None, 0, false) {
+                if m.child.checkers().is_empty() {
+                    continue;
+                }
+                hist.push(m.child.clone());
+                let yes = self.check_only_proof(&m.child, hist, attacker, plies - 1, budget);
+                hist.pop();
+                if yes {
+                    return true;
+                }
+                if *budget == 0 {
+                    return false;
+                }
+            }
+            false
+        } else {
+            // Every possible legal evasion must be proved, not just the
+            // continuation the ordinary evaluator happened to prefer.
+            if !checked {
+                return false;
+            }
+            for m in self.ordered(b, None, 0, false) {
+                hist.push(m.child.clone());
+                let yes = self.check_only_proof(&m.child, hist, attacker, plies - 1, budget);
+                hist.pop();
+                if !yes {
+                    return false;
+                }
+            }
+            true
+        }
+    }
+    fn root_bound_proven(&mut self, b: &Board, hist: &[Board], mv: Move) -> bool {
+        if let Some(&proved) = self.root_proofs.get(&mv) {
+            return proved;
+        }
+        let mut child = b.clone();
+        child.play_unchecked(mv);
+        let attacker = child.side_to_move();
+        let mut path = hist.to_vec();
+        path.push(child.clone());
+        let mut budget = ROOT_PROOF_NODES;
+        let proved =
+            self.check_only_proof(&child, &mut path, attacker, ROOT_PROOF_PLIES, &mut budget);
+        self.root_proofs.insert(mv, proved);
+        proved
+    }
+    /// An independent proof is an upper bound only. Never use it as an
+    /// alpha lower bound. Rescue by an ordinary root search for a positive
+    /// alternative, excluding proven caps. If no positive alternative is
+    /// completed, retain the original legal move, but report its upper bound.
+    fn rescue_root(
+        &mut self,
+        b: &Board,
+        history: &[Board],
+        mut candidate: SearchResult,
+        previous: SearchResult,
+    ) -> SearchResult {
+        let Some(chosen) = candidate.mv else {
+            return candidate;
+        };
+        if !self.quiescence || candidate.depth < ROOT_PROOF_MIN_DEPTH || candidate.score <= 0 {
+            return candidate;
+        }
+        let known = self.root_proofs.get(&chosen) == Some(&true);
+        if !known
+            && (candidate.score < ROOT_PROOF_MIN_SCORE
+                || candidate.score > MATE - 1000
+                || !self.root_bound_proven(b, history, chosen))
+        {
+            return candidate;
+        }
+        candidate.score = 0;
+        candidate.upper_bound = true;
+        let mut hist = history.to_vec();
+        loop {
+            let mut alpha = 0;
+            let mut best = None;
+            for m in self.ordered(b, Some(chosen), 0, false) {
+                if self.root_proofs.get(&m.mv) == Some(&true) {
+                    continue;
+                }
+                hist.push(m.child.clone());
+                let score =
+                    self.negamax(&m.child, &mut hist, candidate.depth - 1, -MATE, -alpha, 1);
+                hist.pop();
+                let Ok(score) = score else {
+                    // Do not discard a previous completed positive alternative
+                    // just because verification of the deeper one ran out of
+                    // time. A completed failed rescue below is different.
+                    if previous.depth > 0
+                        && previous.score > 0
+                        && !previous.upper_bound
+                        && previous
+                            .mv
+                            .is_some_and(|m| m != chosen && self.root_proofs.get(&m) != Some(&true))
+                    {
+                        return previous;
+                    }
+                    return candidate;
+                };
+                let score = -score;
+                if score > alpha {
+                    alpha = score;
+                    best = Some(m.mv);
+                }
+            }
+            let Some(mv) = best else { return candidate };
+            if alpha > MATE - 1000 || !self.root_bound_proven(b, history, mv) {
+                return SearchResult {
+                    mv: Some(mv),
+                    score: alpha,
+                    upper_bound: false,
+                    ..candidate
+                };
+            }
+        }
+    }
+
     // Each worker keeps its evaluation cache and move-ordering heuristics
     // across iterative-deepening rounds. The optional transposition table
     // is shared through short, sharded locks; static and preferred caches stay private.
@@ -574,6 +730,7 @@ impl Search {
                 depth: 0,
                 nodes: 0,
                 qnodes: 0,
+                upper_bound: false,
             };
         }
         let mut result = SearchResult {
@@ -582,6 +739,7 @@ impl Search {
             depth: 0,
             nodes: 0,
             qnodes: 0,
+            upper_bound: false,
         };
         if let Some(seed) = self.seed.filter(|r| {
             r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
@@ -660,16 +818,24 @@ impl Search {
                     best = (i, score);
                 }
             }
+            let previous = result;
             result = SearchResult {
                 mv: Some(moves[best.0].mv),
                 score: best.1,
                 depth,
                 nodes: self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>(),
                 qnodes: self.qnodes + workers.iter().map(|w| w.qnodes).sum::<u64>(),
+                upper_bound: false,
             };
+            result = self.rescue_root(b, &hist, result, previous);
+            result.nodes = self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>();
+            result.qnodes = self.qnodes + workers.iter().map(|w| w.qnodes).sum::<u64>();
+            if result.depth < depth {
+                break;
+            }
             self.observe_iteration(result);
             info(result);
-            if best.1.abs() > MATE - 1000 {
+            if result.score.abs() > MATE - 1000 {
                 break;
             }
         }
@@ -689,6 +855,7 @@ impl Search {
         history: &[Board],
         mut info: F,
     ) -> SearchResult {
+        self.root_proofs.clear();
         if self.threads > 1 {
             return self.run_parallel(b, history, info);
         }
@@ -704,6 +871,7 @@ impl Search {
                 depth: 0,
                 nodes: 0,
                 qnodes: 0,
+                upper_bound: false,
             };
         }
         let mut result = SearchResult {
@@ -712,6 +880,7 @@ impl Search {
             depth: 0,
             nodes: 0,
             qnodes: 0,
+            upper_bound: false,
         };
         if let Some(seed) = self.seed.filter(|r| {
             r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
@@ -757,16 +926,24 @@ impl Search {
             if interrupted {
                 break;
             }
+            let previous = result;
             result = SearchResult {
                 mv: best,
                 score: alpha,
                 depth,
                 nodes: self.nodes,
                 qnodes: self.qnodes,
+                upper_bound: false,
             };
+            result = self.rescue_root(b, &hist, result, previous);
+            result.nodes = self.nodes;
+            result.qnodes = self.qnodes;
+            if result.depth < depth {
+                break;
+            }
             self.observe_iteration(result);
             info(result);
-            if alpha.abs() > MATE - 1000 {
+            if result.score.abs() > MATE - 1000 {
                 break;
             }
         }
@@ -789,6 +966,155 @@ mod tests {
             true,
         )
         .run(b, &[], |_| {})
+    }
+    #[test]
+    fn check_only_proof_perpetual_and_limits() {
+        let b: Board = "3r2k1/5r2/p1N1pq2/P5pp/1PP1R3/R2P2P1/5P1P/2Q3K1 w - - 3 62"
+            .parse()
+            .unwrap();
+        let capture = cozy_chess::util::parse_uci_move(&b, "c6d8").unwrap();
+        let mut s = Search::new(
+            Mode::Seirawan,
+            5,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        assert!(s.root_bound_proven(&b, &[b.clone()], capture));
+        assert!(s.nodes <= ROOT_PROOF_NODES as u64);
+        let mut child = b.clone();
+        child.play_unchecked(capture);
+        let mut history = vec![b.clone(), child.clone()];
+        let mut budget = 1;
+        assert!(!s.check_only_proof(
+            &child,
+            &mut history,
+            Color::Black,
+            ROOT_PROOF_PLIES,
+            &mut budget
+        ));
+        assert_eq!(history, vec![b.clone(), child.clone()]);
+        let mut budget = ROOT_PROOF_NODES;
+        assert!(!s.check_only_proof(&child, &mut history, Color::Black, 0, &mut budget));
+        // A positive proof must not be manufactured when the clock expired.
+        s.stop.store(true, Ordering::Relaxed);
+        assert!(!s.check_only_proof(
+            &child,
+            &mut history,
+            Color::Black,
+            ROOT_PROOF_PLIES,
+            &mut budget
+        ));
+    }
+    #[test]
+    fn check_only_proof_all_evasions_and_draw_history() {
+        let b: Board = "7k/8/8/8/8/8/4Q3/4K3 w - - 0 1".parse().unwrap();
+        // A check is not by itself a proof: after a harmless checking line
+        // the checked king can flee; a proof needs every legal defense.
+        let mut s = Search::new(
+            Mode::Seirawan,
+            3,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let mut path = vec![b.clone()];
+        let mut budget = 128;
+        assert!(!s.check_only_proof(&b, &mut path, Color::White, 1, &mut budget));
+        // Exact threefold repetition is a proof of at least draw, but
+        // merely seeing the same position twice is not.
+        let mut root = Board::default();
+        let mut hist = vec![root.clone()];
+        for mv in ["g1f3", "g8f6", "f3g1", "f6g8"].repeat(1) {
+            root.play_unchecked(cozy_chess::util::parse_uci_move(&root, mv).unwrap());
+            hist.push(root.clone());
+        }
+        let mut budget = 64;
+        assert!(!s.check_only_proof(&root, &mut hist, Color::White, 0, &mut budget));
+        for mv in ["g1f3", "g8f6", "f3g1", "f6g8"] {
+            root.play_unchecked(cozy_chess::util::parse_uci_move(&root, mv).unwrap());
+            hist.push(root.clone());
+        }
+        assert!(s.check_only_proof(&root, &mut hist, Color::White, 0, &mut budget));
+        let mut no_history = vec![root.clone()];
+        assert!(!s.check_only_proof(&root, &mut no_history, Color::White, 0, &mut budget));
+    }
+    #[test]
+    fn interrupted_rescue_reports_bound_or_keeps_prior_completed_alternative() {
+        let b: Board = "3r2k1/5r2/p1N1pq2/P5pp/1PP1R3/R2P2P1/5P1P/2Q3K1 w - - 3 62"
+            .parse()
+            .unwrap();
+        let bad = cozy_chess::util::parse_uci_move(&b, "c6d8").unwrap();
+        let safe = cozy_chess::util::parse_uci_move(&b, "c1e3").unwrap();
+        let mut s = Search::new(
+            Mode::Seirawan,
+            5,
+            None,
+            None,
+            Arc::new(AtomicBool::new(true)),
+            true,
+            true,
+        );
+        s.root_proofs.insert(bad, true);
+        let candidate = SearchResult {
+            mv: Some(bad),
+            score: 10,
+            depth: 5,
+            nodes: 0,
+            qnodes: 0,
+            upper_bound: false,
+        };
+        let fallback = SearchResult {
+            mv: Some(safe),
+            score: 50,
+            depth: 4,
+            ..candidate
+        };
+        let r = s.rescue_root(&b, &[b.clone()], candidate, fallback);
+        assert_eq!(r.mv, Some(safe));
+        assert_eq!(r.depth, 4);
+        assert!(!r.upper_bound);
+        let no_previous = SearchResult {
+            depth: 0,
+            score: 0,
+            ..candidate
+        };
+        let r = s.rescue_root(&b, &[b.clone()], candidate, no_previous);
+        assert_eq!(r.mv, Some(bad));
+        assert_eq!(r.score, 0);
+        assert!(r.upper_bound);
+    }
+
+    #[test]
+    fn root_proof_rescues_historical_perpetual() {
+        let b: Board = "3r2k1/5r2/p1N1pq2/P5pp/1PP1R3/R2P2P1/5P1P/2Q3K1 w - - 3 62"
+            .parse()
+            .unwrap();
+        for threads in [1, 3] {
+            let mut s = Search::new(
+                Mode::Seirawan,
+                5,
+                None,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                true,
+                true,
+            )
+            .with_threads(threads)
+            .with_table(Some(Arc::new(Table::new(16))));
+            let result = s.run(&b, &[b.clone()], |_| {});
+            assert!(result.mv.is_some_and(|m| b.is_legal(m)));
+            assert_ne!(uci_move(&b, result.mv.unwrap()), "c6d8");
+            assert!(result.score > 0 && !result.upper_bound);
+            assert!(s
+                .root_proofs
+                .iter()
+                .any(|(&m, &proved)| proved && uci_move(&b, m) == "c6d8"));
+        }
     }
     #[test]
     fn pawn_recapture() {
