@@ -182,6 +182,9 @@ pub struct Search {
     cache: bool,
     pvs: bool,
     lazy_preferred: bool,
+    lmr: bool,
+    pub lmr_tried: u64,
+    pub lmr_researched: u64,
     pub lazy_preferred_tried: u64,
     pub lazy_preferred_cutoffs: u64,
     pub nodes: u64,
@@ -224,6 +227,9 @@ impl Search {
             cache,
             pvs: true,
             lazy_preferred: true,
+            lmr: cfg!(feature = "lmr-experiment"),
+            lmr_tried: 0,
+            lmr_researched: 0,
             lazy_preferred_tried: 0,
             lazy_preferred_cutoffs: 0,
             nodes: 0,
@@ -646,7 +652,29 @@ impl Search {
             // Principal variation search: later moves only need to prove
             // they can improve alpha. Re-search any promising non-cutoff
             // result at the original full window to retain exact minimax.
-            let score = if self.pvs && index > 0 && alpha + 1 < beta {
+            // Experimental conservative LMR: only late, non-tactical moves
+            // at null-window nodes, never while evading check or near mate.
+            // A shallow fail-high is NOT trusted: prove it again at full depth.
+            // A shallow fail-low is selective, so it may miss a deeper tactic.
+            let reduce = self.lmr
+                && depth >= 3
+                && index >= 4
+                && original_alpha + 1 == beta
+                && alpha.abs() < MATE - 1000
+                && b.checkers().is_empty()
+                && !m.key.2
+                && !m.key.0
+                && m.key.4 == 0;
+            let score = if reduce {
+                self.lmr_tried += 1;
+                match self.negamax(&m.child, hist, depth - 2, -beta, -alpha, ply + 1) {
+                    Ok(v) if -v > alpha => {
+                        self.lmr_researched += 1;
+                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+                    }
+                    result => result,
+                }
+            } else if self.pvs && index > 0 && alpha + 1 < beta {
                 match self.negamax(&m.child, hist, depth - 1, -alpha - 1, -alpha, ply + 1) {
                     Ok(v) if -v > alpha && -v < beta => {
                         self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
@@ -933,6 +961,7 @@ impl Search {
                 );
                 worker.pvs = self.pvs;
                 worker.lazy_preferred = self.lazy_preferred;
+                worker.lmr = self.lmr;
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
                 worker.table = self.table.clone();
@@ -1020,6 +1049,8 @@ impl Search {
             .iter()
             .map(|w| w.lazy_preferred_cutoffs)
             .sum::<u64>();
+        self.lmr_tried += workers.iter().map(|w| w.lmr_tried).sum::<u64>();
+        self.lmr_researched += workers.iter().map(|w| w.lmr_researched).sum::<u64>();
         result.nodes = self.nodes;
         result.qnodes = self.qnodes;
         result
@@ -1148,6 +1179,58 @@ mod tests {
             true,
         )
         .run(b, &[], |_| {})
+    }
+    #[test]
+    fn lmr_reduces_late_quiets_but_preserves_forced_evasions() {
+        let b = Board::default();
+        let mut s = Search::new(
+            Mode::Material,
+            3,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        s.lmr = true;
+        // All opening moves fail below this deliberately high bound; LMR is exercised.
+        let score = s
+            .negamax(&b, &mut vec![b.clone()], 3, 999, 1000, 1)
+            .unwrap();
+        assert!(score < 1000);
+        assert!(s.lmr_tried > 0);
+        // Under a mate bound, LMR is disabled throughout this shallow search.
+        let mut mate = Search::new(
+            Mode::Material,
+            3,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        mate.lmr = true;
+        let _ = mate
+            .negamax(&b, &mut vec![b.clone()], 3, MATE - 2, MATE - 1, 1)
+            .unwrap();
+        assert_eq!(mate.lmr_tried, 0);
+        let checked: Board = "4r1k1/8/8/8/4K3/8/8/8 w - - 0 1".parse().unwrap();
+        assert!(!checked.checkers().is_empty());
+        assert!(legal_moves(&checked).len() > 4);
+        let mut evasion = Search::new(
+            Mode::Material,
+            3,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        evasion.lmr = true;
+        let _ = evasion
+            .negamax(&checked, &mut vec![checked.clone()], 3, 999, 1000, 1)
+            .unwrap();
+        assert_eq!(evasion.lmr_tried, 0);
     }
     #[test]
     fn lazy_preferred_uses_cutoff_and_searches_remainder() {
