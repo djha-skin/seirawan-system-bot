@@ -1,6 +1,6 @@
 [package]
 name = "seirawan-system"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "A transparent UCI chess engine based on Yasser Seirawan’s positional principles"
@@ -8,7 +8,7 @@ repository = "https://github.com/djha-skin/seirawan-system-bot"
 readme = "README.md"
 keywords = ["chess", "uci", "engine", "minimax"]
 categories = ["games", "command-line-utilities"]
-include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "tests/source-aligned-king-v012.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 
 [dependencies]
 cozy-chess = "=0.3.4"

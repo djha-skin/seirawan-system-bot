@@ -833,15 +833,101 @@ fn endgame_king(b: &Board, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
     };
     (active + escort + blockade + opposition) * scale / 12
 }
+/// Reachable-looking king activity is increasingly important after queens
+/// disappear and the total remaining piece phase falls below 12. Keep
+/// the opening/middlegame calculation identical outside this taper.
+pub fn queenless_king_blend(b: &Board) -> i32 {
+    if !b.pieces(Piece::Queen).is_empty() {
+        0
+    } else {
+        (12 - phase_raw(b, Color::White) - phase_raw(b, Color::Black)).clamp(0, 6)
+    }
+}
+fn queenless_king(
+    b: &Board,
+    info: &PositionInfo,
+    c: Color,
+    own: BitBoard,
+    enemy: BitBoard,
+    shelter: i32,
+    phase: i32,
+) -> i32 {
+    let k = b.king(c);
+    let f = k.file() as i32;
+    let r = k.rank() as i32;
+    let center = (f - 3).abs().min((f - 4).abs()) + (r - 3).abs().min((r - 4).abs());
+    let active = 10 * (6 - center);
+    // A king should do something useful, not merely head for the center.
+    // Distance is a gradient, not a proof of a safe route (search handles
+    // legality/tactics). Select the strongest task rather than adding many
+    // overlapping pawn rewards.
+    let escort = own
+        .into_iter()
+        .filter_map(|p| ahead(p, c))
+        .map(|target| (42 - 7 * distance(k, target)).max(0))
+        .max()
+        .unwrap_or(0);
+    let enemy_pawns = b.colored_pieces(!c, Piece::Pawn);
+    let threats = enemy | (enemy_pawns & enemy_half(!c));
+    let blockade = threats
+        .into_iter()
+        .filter_map(|p| ahead(p, !c).map(|target| (p, target)))
+        .map(|(p, target)| {
+            if enemy.has(p) {
+                (54 - 9 * distance(k, target)).max(0)
+            } else {
+                (36 - 6 * distance(k, target)).max(0)
+            }
+        })
+        .max()
+        .unwrap_or(0);
+    let defend = (b.colored_pieces(c, Piece::Pawn) & info.all[(!c) as usize])
+        .into_iter()
+        .map(|p| (24 - 4 * distance(k, p)).max(0))
+        .max()
+        .unwrap_or(0);
+    let other = b.king(!c);
+    let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
+        && !own.is_empty()
+        && (k.file() == other.file() || k.rank() == other.rank())
+        && distance(k, other) == 2
+        && b.side_to_move() != c
+    {
+        8
+    } else {
+        0
+    };
+    // With queens gone, absent pawn shelter alone matters far less. Still
+    // penalize real rook/minor pressure into the king zone; pawn and king
+    // control are part of ordinary endgame opposition, not mating force.
+    let attackers = b.colors(!c) & !(b.pieces(Piece::Pawn) | b.pieces(Piece::King));
+    let pressure = attackers
+        .into_iter()
+        .fold(BitBoard::EMPTY, |a, s| a | info.attacks[s as usize]);
+    let zone = get_king_moves(k) | k.bitboard();
+    let danger = pop(pressure & zone);
+    let exposure = shelter * phase / 48 + danger * (phase.min(4) + 2);
+    active + escort.max(blockade).max(defend) + opposition - exposure
+}
 fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
     let phase = phase_of(b, !c);
     let shelter = king_shelter(b, c);
+    let blend = queenless_king_blend(b);
+    if blend == 6 {
+        return queenless_king(b, info, c, own, enemy, shelter, phase);
+    }
     let zone = get_king_moves(b.king(c)) | b.king(c).bitboard();
     let danger = pop(info.all[(!c) as usize] & zone);
-    // Exposure becomes more serious when the enemy is able to attack.
+    // Preserve original middlegame shelter/exposure outside the taper.
     let exposure = (shelter + (shelter * danger / 12).min(40)) * phase / 12;
-    endgame_king(b, c, own, enemy) - exposure
+    let old = endgame_king(b, c, own, enemy) - exposure;
+    if blend == 0 {
+        old
+    } else {
+        (old * (6 - blend) + queenless_king(b, info, c, own, enemy, shelter, phase) * blend) / 6
+    }
 }
+
 /// A source-aligned candidate: the five published categories remain the
 /// only terms. All contextual weights are explicit engineering hypotheses,
 /// not a numerical evaluation function authored by Seirawan.
@@ -897,13 +983,12 @@ mod source_tests {
         {
             let board: Board = line.split('\t').next().unwrap().parse().unwrap();
             let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
-            assert_eq!(
-                seirawan_terms_with_pawns(&board, Color::White, cache.get(&board))
-                    .values()
-                    .as_slice(),
-                expected.as_slice(),
-                "{board}"
-            );
+            let actual = seirawan_terms_with_pawns(&board, Color::White, cache.get(&board));
+            assert_eq!(&actual.values()[..4], &expected[..4], "{board}");
+            assert_eq!(actual, seirawan_terms(&board, Color::White), "{board}");
+            if queenless_king_blend(&board) == 0 {
+                assert_eq!(actual.king_safety, expected[4], "{board}");
+            }
         }
         // Same pawn key and material, but the rook on d2 attacks a weak
         // pawn that the rook on a2 does not. Dynamic pressure is not cached.
@@ -918,6 +1003,48 @@ mod source_tests {
             pressure_terms.pawn_structure,
             quiet_terms.pawn_structure - 6
         );
+    }
+    #[test]
+    fn queenless_king_approaches_action_and_keeps_attack_safety() {
+        // Same centrality, but the closer king can help blockade a passed
+        // h-pawn sooner. The same idea applies to a threatened own pawn.
+        let passed_far: Board = "k6r/8/8/8/8/3K3p/8/1R6 w - - 0 1".parse().unwrap();
+        let passed_near: Board = "k6r/8/8/8/8/4K2p/8/1R6 w - - 0 1".parse().unwrap();
+        let defense_far: Board = "k7/8/7p/7r/7P/3K4/8/1R6 w - - 0 1".parse().unwrap();
+        let defense_near: Board = "k7/8/7p/7r/7P/4K3/8/1R6 w - - 0 1".parse().unwrap();
+        let safe: Board = "7k/7r/8/8/3K4/8/8/R7 w - - 0 1".parse().unwrap();
+        let pressured: Board = "7k/8/8/7r/3K4/8/8/R7 w - - 0 1".parse().unwrap();
+        let own_king = |b: &Board| {
+            king_position(
+                b,
+                &PositionInfo::new(b),
+                Color::White,
+                passed_pawns(b, Color::White),
+                passed_pawns(b, Color::Black),
+            )
+        };
+        assert!(own_king(&passed_near) > own_king(&passed_far));
+        assert!(own_king(&defense_near) > own_king(&defense_far));
+        assert!(own_king(&safe) > own_king(&pressured));
+        assert_eq!(queenless_king_blend(&Board::default()), 0);
+        let queen: Board = "7k/7q/8/8/3K4/8/8/R7 w - - 0 1".parse().unwrap();
+        assert_eq!(queenless_king_blend(&queen), 0);
+    }
+    #[test]
+    fn tomasdfgh_29_king_retreat_regression() {
+        // https://lichess.org/game/87Tk1lti; position before 29...Ka8.
+        let b: Board = "1k2r3/1pp2p2/p1p3p1/3nP1Bp/4BP1R/P7/1PP2K2/8 b - - 0 29"
+            .parse()
+            .unwrap();
+        assert_eq!(queenless_king_blend(&b), 5);
+        let mut retreat = b.clone();
+        retreat.play_unchecked(cozy_chess::util::parse_uci_move(&retreat, "b8a8").unwrap());
+        let mut approach = b.clone();
+        approach.play_unchecked(cozy_chess::util::parse_uci_move(&approach, "b8c8").unwrap());
+        let a = seirawan_terms(&approach, Color::Black);
+        let r = seirawan_terms(&retreat, Color::Black);
+        assert_eq!(&a.values()[..4], &r.values()[..4]);
+        assert!(a.king_safety >= r.king_safety + 15);
     }
     #[test]
     fn published_force_values() {

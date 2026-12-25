@@ -614,3 +614,75 @@ regression also remains unchanged. The opening-book benchmark confirms
 the unchanged deferred geometric anchor (first searched move's allowance
 12,718ms, second 12,387ms in the 5+3 example). A real-clock search stopped
 externally at 1ms also earned zero bank credit.
+
+## v0.12.0 queenless king activity (candidate)
+
+The positional principles and all four non-king evaluation terms are unchanged.
+The king term previously rewarded centralization by at most 24cp, attenuated by
+enemy piece phase, while still penalizing absent pawn cover after queens were
+traded. In [Tomasdfgh–Seirawan-System-Bot](https://lichess.org/game/87Tk1lti),
+the bot retreated 29...Ka8 and remained there until 41...Kb8 while the
+opposing king reached f5.
+
+The new, explicitly experimental weights implement the active king's
+escort/blockade role described in [Seirawan, Winning Chess Endings, chapter 2,
+pp. 40–46](https://www.euroschach.de/media/products/yasser-seirawan-winning-chess-endings-pb-hc-teaser.pdf).
+The original king score is retained exactly whenever either queen remains or
+the combined non-pawn phase is at least 12 (minor = 1, rook = 2, queen = 4).
+In lower-material queenless positions, blend in the new score linearly,
+reaching full weight at phase six:
+
+- Centrality has up to 60cp of weight (10cp per step toward the four center
+  squares).
+- The king gets a distance gradient for escorting its passed pawn, blockading
+  an enemy passed or advanced pawn, or approaching one of its pawns actually
+  attacked by the opponent. Select only the strongest task to avoid counting
+  the same role several times; the maximum task bonus is 54cp.
+- Ordinary absent pawn shelter is substantially less important. Real enemy
+  rook/minor attack coverage into the king zone is still penalized, based on
+  the existing per-piece attack maps. Legal move generation, quiescence, and
+  tactical search are unchanged. Pure pawn opposition retains its existing
+  8cp bonus.
+
+In the exact 29... position from the game, the four non-king terms are
+identical after either Ka8 or Kc8. From Black's perspective the old king term
+prefers Ka8 by 4cp; the revised term favors Kc8 by 19cp. In an initial
+three-worker fixed-depth-eight UCI laptop comparison, v0.11.0 actually
+selected Ka8; the candidate selected Kc8. Their scores were -127cp and
+-149cp respectively, **on different evaluation functions**, not a measured
+advantage over the old move. On the recorded 33... position the same search
+changed f5 to Na2; this demonstrates a change in ranking, not proof Na2 is
+objectively stronger. It still chooses tactical non-king moves when warranted.
+
+The original 1,164-position source-aligned fixture is retained verbatim.
+An additional v0.12 king-only fixture freezes the intentionally changed fifth
+term. Across the original positions, all four other terms were bit-for-bit
+identical and the king scores were unchanged outside the queenless taper
+(only six of the original mixed-game positions changed king scores). New tests
+cover approaching passed and threatened pawns, worsening king safety from a
+real rook threat, and the observed 29... retreat.
+
+Reproduce the observed position benchmark:
+
+```sh
+cargo build --release --locked
+.venv/bin/python king_activity_benchmark.py \
+  --before /path/to/v0.11.0/seirawan-system --depth 8 --threads 1 \
+  --moves 29 33 39 41 --out results/king-activity/final-fixed8.json
+```
+
+The benchmark records actual legal choices, scores, elapsed time and
+completed nodes in the exact recorded FENs. It is not an Elo estimate or
+proof of a won/drawn alternative game.
+
+The final optimized candidate repeated the depth-eight test with one laptop
+CPU and one search worker: 29...Ka8 → Kc8, elapsed 3.919 → 3.911 seconds
+and nodes 3,544,841 → 3,367,800. The recorded 33...f5 again changed to
+Na2; 39...Rf8+ was unchanged; the late 41...Kb8 changed to c5. A separate
+general fixed-depth-five benchmark over 11 positions × two repeats retained
+every queen-present root's chosen move, score, and completed depth; two
+positions searched one additional node because the tree can transition to
+the revised endgame. The pure pawn ending retained its chosen Kb4, with the
+expected revised score. Overall median CPU 0.665 → 0.660 seconds and nodes
+559,220 → 559,251; no material slowdown in this small sample. Timing is
+from a laptop, not the Pi. Both debug and release test suites passed.

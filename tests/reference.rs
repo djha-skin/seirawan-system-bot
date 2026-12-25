@@ -6,9 +6,10 @@ use seirawan_system::{
 #[test]
 fn python_reference_positions() {
     let mut n = 0;
-    for (line, frozen) in include_str!("reference.tsv")
+    for ((line, frozen), king) in include_str!("reference.tsv")
         .lines()
         .zip(include_str!("source-aligned.tsv").lines())
+        .zip(include_str!("source-aligned-king-v012.tsv").lines())
     {
         let parts: Vec<_> = line.split('\t').collect();
         assert_eq!(parts.len(), 4);
@@ -25,9 +26,22 @@ fn python_reference_positions() {
         let aligned_white = eval::seirawan_terms(&b, Color::White).values();
         let expected_aligned: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
         assert_eq!(
-            aligned_white.as_slice(),
-            expected_aligned.as_slice(),
-            "{}: frozen source-aligned scores",
+            &aligned_white[..4],
+            &expected_aligned[..4],
+            "{}: frozen non-king source-aligned scores",
+            parts[0]
+        );
+        if eval::queenless_king_blend(&b) == 0 {
+            assert_eq!(
+                aligned_white[4], expected_aligned[4],
+                "{}: frozen non-endgame king score",
+                parts[0]
+            );
+        }
+        assert_eq!(
+            aligned_white[4],
+            king.parse::<i32>().unwrap(),
+            "{}: frozen v0.12 king score",
             parts[0]
         );
         let aligned_black = eval::seirawan_terms(&b, Color::Black).values();
@@ -56,5 +70,9 @@ fn python_reference_positions() {
     );
     assert_eq!(n, include_str!("reference.tsv").lines().count());
     assert_eq!(n, include_str!("source-aligned.tsv").lines().count());
+    assert_eq!(
+        n,
+        include_str!("source-aligned-king-v012.tsv").lines().count()
+    );
     assert!(n >= 1000);
 }
