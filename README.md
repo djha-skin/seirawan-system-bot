@@ -742,3 +742,24 @@ the old binary chose Nxd8 at depth five (+11.69), the proof version Qe3
 still chose Nxd8; the proof version reached five and selected Qe3.
 The extra root verification costs time specifically on proved cases;
 this is a single targeted fix, not a general Elo improvement.
+
+### Principal variation diagnostics
+
+Completed UCI iterations now report the actual main line of the selected
+search result, including root-proof rescue alternatives and valid ponder
+seeds, instead of just the first move. Main-line tracking follows exact
+searched improvements; a short tail from an exact transposition hit is
+extended only with exact entries matching remaining depth and full history.
+Every displayed move is replayed and checked for legality; a missing TT tail
+or terminal position may leave a shorter line, rather than inventing moves.
+This is diagnostic only, not another move-ordering or evaluation change.
+
+`pv_benchmark.py` checked 184 emitted lines (13 positions, 1/3 workers,
+Hash=0/16, up to depth four): all legal and full length. Comparing the
+PV build against the proof-only build, 11-position depth-five holdout
+(3 repeats) had identical 33/33 completed depths, scores and node counts
+(553,329), median CPU 2.25→2.25 seconds. Equal 800ms runs also had 22/22
+identical depths and scores, 1,024,368 median aggregate nodes in both.
+Example completed depth-five rescue PV in the historical Nxd8 position:
+62.Qe3 Rd6 63.Qc5 Rfd7 64.Re5. The line is the engine's analysis, not a
+guarantee of the opponent's actual moves.

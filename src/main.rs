@@ -620,12 +620,27 @@ fn main() {
                     }
                     let r = s.run(&p, &h, |r| {
                         if let Some(m) = r.mv {
+                            let mut board = p.clone();
+                            let mut moves = Vec::new();
+                            for mv in r.pv.iter() {
+                                if !board.is_legal(mv) {
+                                    break;
+                                }
+                                moves.push(uci_move(&board, mv));
+                                board.play_unchecked(mv);
+                            }
+                            if moves
+                                .first()
+                                .map_or(true, |first| first != &uci_move(&p, m))
+                            {
+                                moves = vec![uci_move(&p, m)];
+                            }
                             emit(&format!(
                                 "info depth {} score {} nodes {} pv {}",
                                 r.depth,
                                 score_string(r),
                                 r.nodes,
-                                uci_move(&p, m)
+                                moves.join(" ")
                             ));
                         }
                     });

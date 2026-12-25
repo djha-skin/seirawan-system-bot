@@ -53,3 +53,10 @@ python rookie_audit_search.py target/release/seirawan-system rootproof
 ```
 
 Results in ignored `results/rookie-audit/`. Use an isolated CPU and the same host/configuration for runtime comparisons. Individual played-move analyses are intentionally independent of the engine's ranking; there is no automated fitting to Stockfish.
+
+## Supplementary completed PeachFruit game (not part of the frozen 20)
+
+[PeachFruit, DQg3azNt](https://lichess.org/game/DQg3azNt), White, v0.13, completed rated 5+3 loss. Stockfish 18, 180k nodes for each unrestricted and played branch, moves 7–35. The decisive earlier tactical miss was 16.b3 (−0.14→−2.45; 16.Nc5 held near equality). The actual continuation was ...Qe5 17.f4 Qd4+ 18.Kh1 Qa7 19.Qc3 Qxa6, losing the bishop. 29.c4 worsened −4.65→−5.77 and 31.Rff2 worsened −5.68→−6.49, but position was already poor. The apparently hanging rook on 35.h4 was pinned on g2 by the bishop on c6 to Kh1. The best available moves 32.Rd1, 33.Rfd2 and 34.Rxg2 were already −6.56, −6.84 and −8.03 respectively. By move 35 the deeper search showed forced mate against White (best h3 mate against in 15, played h4 mate against in 13). Thus fixing 35.h4 is not a meaningful tactical improvement. The narrow check-only proof in v0.14 is not expected to cure the original 16.b3 because the forcing setup starts with a nonchecking ...Qe5.
+
+Reproduce the supplementary analysis with
+`python rookie_audit_peachfruit.py > results/rookie-audit/peachfruit-deep.jsonl`.

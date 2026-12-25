@@ -22,6 +22,48 @@ const ROOT_PROOF_MIN_DEPTH: usize = 3;
 const ROOT_PROOF_MIN_SCORE: i32 = 150;
 const ROOT_PROOF_PLIES: usize = 14;
 const ROOT_PROOF_NODES: usize = 256;
+const MAX_PV: usize = 24;
+/// Principal moves followed by the completed ordinary search. A short line
+/// is possible after a terminal position or an exact TT hit with a missing
+/// tail; never invent a move to fill the requested depth.
+#[derive(Clone, Copy, Debug)]
+pub struct PvLine {
+    moves: [Option<Move>; MAX_PV],
+    len: usize,
+}
+impl Default for PvLine {
+    fn default() -> Self {
+        Self {
+            moves: [None; MAX_PV],
+            len: 0,
+        }
+    }
+}
+impl PvLine {
+    fn single(m: Move) -> Self {
+        let mut line = Self::default();
+        line.push(m);
+        line
+    }
+    fn push(&mut self, mv: Move) {
+        if self.len < MAX_PV {
+            self.moves[self.len] = Some(mv);
+            self.len += 1;
+        }
+    }
+    fn prepend(&mut self, mv: Move, child: &Self) {
+        let n = child.len.min(MAX_PV - 1);
+        self.moves[0] = Some(mv);
+        self.moves[1..1 + n].copy_from_slice(&child.moves[..n]);
+        self.len = 1 + n;
+    }
+    pub fn iter(&self) -> impl Iterator<Item = Move> + '_ {
+        self.moves[..self.len].iter().map(|m| m.expect("PV prefix"))
+    }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct SearchResult {
     pub mv: Option<Move>,
@@ -31,6 +73,7 @@ pub struct SearchResult {
     pub qnodes: u64,
     /// A forced check sequence proves only an upper bound of draw, not a draw guarantee.
     pub upper_bound: bool,
+    pub pv: PvLine,
 }
 #[derive(Clone, Copy, Debug)]
 struct Stopped;
@@ -153,6 +196,7 @@ pub struct Search {
     killers: Vec<[Option<Move>; 2]>,
     history: HashMap<(Color, Move), i32>,
     root_proofs: HashMap<Move, bool>,
+    pv_lines: [PvLine; MAX_PV + 1],
 }
 impl Search {
     pub fn new(
@@ -191,6 +235,7 @@ impl Search {
             killers: vec![[None; 2]; 64],
             history: HashMap::new(),
             root_proofs: HashMap::new(),
+            pv_lines: [PvLine::default(); MAX_PV + 1],
         }
     }
     /// Total search workers, including the calling search thread.
@@ -431,6 +476,58 @@ impl Search {
         }
         Ok(best)
     }
+    fn set_pv(&mut self, ply: usize, mv: Move) {
+        if ply < MAX_PV {
+            let (parent, child) = self.pv_lines.split_at_mut(ply + 1);
+            parent[ply].prepend(mv, &child[0]);
+        }
+    }
+    fn root_pv(&self, mv: Move) -> PvLine {
+        let mut pv = PvLine::default();
+        pv.prepend(mv, &self.pv_lines[1]);
+        pv
+    }
+    /// Exact TT cutoffs may have retained only the first move. Extend a
+    /// short line using exact entries with matching history and remaining
+    /// depth only. Missing/replaced entries leave an honestly short PV.
+    fn complete_pv(&self, b: &Board, history: &[Board], r: &mut SearchResult) {
+        let Some(mv) = r.mv else { return };
+        if r.pv.iter().next() != Some(mv) {
+            r.pv = PvLine::single(mv);
+        }
+        if r.pv.len >= r.depth.min(MAX_PV) {
+            return;
+        }
+        let Some(table) = self.table.as_ref() else {
+            return;
+        };
+        let mut path = history.to_vec();
+        let mut board = b.clone();
+        for m in r.pv.iter() {
+            if !board.is_legal(m) {
+                return;
+            }
+            board.play_unchecked(m);
+            path.push(board.clone());
+        }
+        while r.pv.len < r.depth.min(MAX_PV) {
+            let key = Key::new(&board, &path, self.mode, self.quiescence);
+            let Some(entry) = table.probe(key) else { break };
+            if entry.key != key
+                || entry.bound != Bound::Exact
+                || entry.depth as usize != r.depth - r.pv.len
+            {
+                break;
+            }
+            let Some(m) = entry.mv.filter(|&m| board.is_legal(m)) else {
+                break;
+            };
+            r.pv.push(m);
+            board.play_unchecked(m);
+            path.push(board.clone());
+        }
+    }
+
     fn negamax(
         &mut self,
         b: &Board,
@@ -440,6 +537,9 @@ impl Search {
         beta: i32,
         ply: usize,
     ) -> Result<i32, Stopped> {
+        if ply <= MAX_PV {
+            self.pv_lines[ply].len = 0;
+        }
         self.tick()?;
         if depth == 0 {
             if let Some(v) = terminal(b, hist, ply, b.generate_moves(|_| true)) {
@@ -466,6 +566,11 @@ impl Search {
                 self.tt_cutoffs += 1;
                 if entry.generation != self.generation {
                     self.tt_prior_cutoffs += 1;
+                }
+                if ply <= MAX_PV && entry.bound == Bound::Exact {
+                    if let Some(mv) = entry.mv.filter(|&m| b.is_legal(m)) {
+                        self.pv_lines[ply].push(mv);
+                    }
                 }
                 return Ok(score);
             }
@@ -504,6 +609,9 @@ impl Search {
             if best_move.is_none() || score > best {
                 best = score;
                 best_move = Some(m.mv);
+                if original_alpha + 1 < beta {
+                    self.set_pv(ply, m.mv);
+                }
             }
             alpha = alpha.max(score);
             if alpha >= beta {
@@ -642,6 +750,7 @@ impl Search {
         loop {
             let mut alpha = 0;
             let mut best = None;
+            let mut best_pv = PvLine::default();
             for m in self.ordered(b, Some(chosen), 0, false) {
                 if self.root_proofs.get(&m.mv) == Some(&true) {
                     continue;
@@ -669,6 +778,7 @@ impl Search {
                 if score > alpha {
                     alpha = score;
                     best = Some(m.mv);
+                    best_pv = self.root_pv(m.mv);
                 }
             }
             let Some(mv) = best else { return candidate };
@@ -677,6 +787,7 @@ impl Search {
                     mv: Some(mv),
                     score: alpha,
                     upper_bound: false,
+                    pv: best_pv,
                     ..candidate
                 };
             }
@@ -693,7 +804,7 @@ impl Search {
         depth: usize,
         next: &AtomicUsize,
         alpha: &AtomicI32,
-    ) -> Result<Vec<(usize, i32)>, Stopped> {
+    ) -> Result<Vec<(usize, i32, PvLine)>, Stopped> {
         let mut hist = history.to_vec();
         let mut scores = Vec::new();
         loop {
@@ -709,7 +820,7 @@ impl Search {
             hist.pop();
             let score = -score?;
             alpha.fetch_max(score, Ordering::Relaxed);
-            scores.push((i, score));
+            scores.push((i, score, self.root_pv(m.mv)));
         }
     }
     fn run_parallel<F: FnMut(SearchResult)>(
@@ -731,6 +842,7 @@ impl Search {
                 nodes: 0,
                 qnodes: 0,
                 upper_bound: false,
+                pv: PvLine::default(),
             };
         }
         let mut result = SearchResult {
@@ -740,6 +852,7 @@ impl Search {
             nodes: 0,
             qnodes: 0,
             upper_bound: false,
+            pv: PvLine::single(first[0].mv),
         };
         if let Some(seed) = self.seed.filter(|r| {
             r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
@@ -749,6 +862,7 @@ impl Search {
                 qnodes: 0,
                 ..seed
             };
+            self.complete_pv(b, &hist, &mut result);
             self.observe_iteration(result);
             info(result);
         }
@@ -788,6 +902,7 @@ impl Search {
                 break;
             };
             let first_score = -first_score;
+            let first_pv = self.root_pv(moves[0].mv);
             let next = AtomicUsize::new(1);
             let alpha = AtomicI32::new(first_score);
             let scores = thread::scope(|scope| {
@@ -812,10 +927,10 @@ impl Search {
             let Ok(scores) = scores else {
                 break;
             };
-            let mut best = (0, first_score);
-            for (i, score) in scores {
+            let mut best = (0, first_score, first_pv);
+            for (i, score, pv) in scores {
                 if score > best.1 || (score == best.1 && i < best.0) {
-                    best = (i, score);
+                    best = (i, score, pv);
                 }
             }
             let previous = result;
@@ -826,6 +941,7 @@ impl Search {
                 nodes: self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>(),
                 qnodes: self.qnodes + workers.iter().map(|w| w.qnodes).sum::<u64>(),
                 upper_bound: false,
+                pv: best.2,
             };
             result = self.rescue_root(b, &hist, result, previous);
             result.nodes = self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>();
@@ -833,6 +949,7 @@ impl Search {
             if result.depth < depth {
                 break;
             }
+            self.complete_pv(b, &hist, &mut result);
             self.observe_iteration(result);
             info(result);
             if result.score.abs() > MATE - 1000 {
@@ -872,6 +989,7 @@ impl Search {
                 nodes: 0,
                 qnodes: 0,
                 upper_bound: false,
+                pv: PvLine::default(),
             };
         }
         let mut result = SearchResult {
@@ -881,6 +999,7 @@ impl Search {
             nodes: 0,
             qnodes: 0,
             upper_bound: false,
+            pv: PvLine::single(first[0].mv),
         };
         if let Some(seed) = self.seed.filter(|r| {
             r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
@@ -890,6 +1009,7 @@ impl Search {
                 qnodes: 0,
                 ..seed
             };
+            self.complete_pv(b, &hist, &mut result);
             self.observe_iteration(result);
             info(result);
         }
@@ -897,6 +1017,7 @@ impl Search {
         for depth in start_depth..=self.max_depth {
             let mut alpha = -MATE;
             let mut best = None;
+            let mut best_pv = PvLine::default();
             let mut interrupted = false;
             for (index, m) in self.ordered(b, result.mv, 0, false).into_iter().enumerate() {
                 hist.push(m.child.clone());
@@ -921,6 +1042,7 @@ impl Search {
                 if best.is_none() || score > alpha {
                     alpha = score;
                     best = Some(m.mv);
+                    best_pv = self.root_pv(m.mv);
                 }
             }
             if interrupted {
@@ -934,6 +1056,7 @@ impl Search {
                 nodes: self.nodes,
                 qnodes: self.qnodes,
                 upper_bound: false,
+                pv: best_pv,
             };
             result = self.rescue_root(b, &hist, result, previous);
             result.nodes = self.nodes;
@@ -941,6 +1064,7 @@ impl Search {
             if result.depth < depth {
                 break;
             }
+            self.complete_pv(b, &hist, &mut result);
             self.observe_iteration(result);
             info(result);
             if result.score.abs() > MATE - 1000 {
@@ -1067,11 +1191,13 @@ mod tests {
             nodes: 0,
             qnodes: 0,
             upper_bound: false,
+            pv: PvLine::single(bad),
         };
         let fallback = SearchResult {
             mv: Some(safe),
             score: 50,
             depth: 4,
+            pv: PvLine::single(safe),
             ..candidate
         };
         let r = s.rescue_root(&b, &[b.clone()], candidate, fallback);
@@ -1114,6 +1240,41 @@ mod tests {
                 .root_proofs
                 .iter()
                 .any(|(&m, &proved)| proved && uci_move(&b, m) == "c6d8"));
+        }
+    }
+    #[test]
+    fn principal_variations_are_legal_and_full_on_quiet_root() {
+        let b = Board::default();
+        for threads in [1, 3] {
+            for hash in [0, 16] {
+                let table = (hash != 0).then(|| Arc::new(Table::new(hash)));
+                let mut s = Search::new(
+                    Mode::Seirawan,
+                    4,
+                    None,
+                    None,
+                    Arc::new(AtomicBool::new(false)),
+                    true,
+                    true,
+                )
+                .with_threads(threads)
+                .with_table(table);
+                let r = s.run(&b, &[b.clone()], |r| {
+                    let mut next = b.clone();
+                    assert_eq!(r.pv.iter().next(), r.mv);
+                    for m in r.pv.iter() {
+                        assert!(next.is_legal(m), "invalid PV at depth {}", r.depth);
+                        next.play_unchecked(m);
+                    }
+                    assert_eq!(
+                        r.pv.len(),
+                        r.depth,
+                        "incomplete opening PV at depth {}",
+                        r.depth
+                    );
+                });
+                assert_eq!(r.pv.len(), 4);
+            }
         }
     }
     #[test]
