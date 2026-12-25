@@ -1,4 +1,4 @@
-//! Daniel's game time policy, identical to the Python reference.
+//! Original geometric clock allocation plus optional adaptive own-turn targets.
 pub const DEFAULT_TIME_MS: u64 = 60000;
 pub const DEFAULT_UNTIMED_MS: u64 = 2000;
 pub const CLOCK_RESERVE_MS: u64 = 120;
@@ -32,6 +32,152 @@ pub fn clock_budget_ms(
     }
     budget
 }
+/// Saved time is never borrowed from a future move. Keep at most ten percent
+/// of the game's initial clock (and at most 30 seconds) as explicit credit.
+#[derive(Default)]
+pub struct TimeBank {
+    ms: u64,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdaptivePlan {
+    pub soft_ms: u64,
+    pub hard_ms: u64,
+    pub bank_before_ms: u64,
+    bank_limit_ms: u64,
+}
+impl TimeBank {
+    pub fn reset(&mut self) {
+        self.ms = 0;
+    }
+    pub fn plan(
+        &mut self,
+        soft_ms: u64,
+        initial_ms: u64,
+        remaining_ms: u64,
+        cap: u64,
+    ) -> AdaptivePlan {
+        let bank_limit_ms = (initial_ms / 10).min(30_000);
+        self.ms = self.ms.min(bank_limit_ms);
+        let absolute = cap.min(remaining_ms.saturating_sub(CLOCK_RESERVE_MS));
+        let soft_ms = soft_ms.min(absolute);
+        // Additional effort is capped at 50% of normal allowance, available
+        // previously saved time, configured ceiling, and actual clock.
+        let extension = (soft_ms / 2).min(self.ms);
+        let hard_ms = soft_ms.saturating_add(extension).min(absolute);
+        AdaptivePlan {
+            soft_ms,
+            hard_ms,
+            bank_before_ms: self.ms,
+            bank_limit_ms,
+        }
+    }
+    /// Charge real own-clock elapsed time plus the existing search reserve.
+    /// Externally interrupted searches may spend bank, but may not create it.
+    pub fn settle(&mut self, plan: AdaptivePlan, elapsed_ms: u64, allow_credit: bool) -> u64 {
+        let charged = elapsed_ms.saturating_add(SEARCH_RESERVE_MS);
+        self.ms = if charged > plan.soft_ms {
+            self.ms.saturating_sub(charged - plan.soft_ms)
+        } else if allow_credit {
+            self.ms
+                .saturating_add(plan.soft_ms - charged)
+                .min(plan.bank_limit_ms)
+        } else {
+            self.ms
+        };
+        self.ms
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimeReason {
+    Normal,
+    Stable,
+    Unstable,
+    Falling,
+    Forced,
+}
+impl TimeReason {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Stable => "stable",
+            Self::Unstable => "unstable",
+            Self::Falling => "falling",
+            Self::Forced => "forced",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TimeTarget {
+    pub ms: u64,
+    pub reason: TimeReason,
+}
+/// Search observations are from completed root iterations only. A speculative
+/// seed counts as one observation (not a fabricated history of earlier plies).
+pub struct MoveStability<M> {
+    plan: AdaptivePlan,
+    recent: [Option<(usize, M, i32)>; 3],
+    target: TimeTarget,
+}
+impl<M: Copy + Eq> MoveStability<M> {
+    pub fn new(plan: AdaptivePlan) -> Self {
+        Self {
+            plan,
+            recent: [None; 3],
+            target: TimeTarget {
+                ms: plan.soft_ms,
+                reason: TimeReason::Normal,
+            },
+        }
+    }
+    pub fn target(&self) -> TimeTarget {
+        self.target
+    }
+    pub fn observe(&mut self, depth: usize, mv: M, score: i32) -> TimeTarget {
+        if depth == 0 || self.recent[0].is_some_and(|(d, _, _)| depth <= d) {
+            return self.target;
+        }
+        self.recent.rotate_right(1);
+        self.recent[0] = Some((depth, mv, score));
+        let previous = self.recent[1..].iter().flatten();
+        let falling = previous
+            .clone()
+            .any(|&(_, _, s)| s.saturating_sub(score) >= 40);
+        let unstable = previous.clone().any(|&(_, m, _)| m != mv);
+        let (low, high) = previous.fold((score, score), |(low, high), &(_, _, s)| {
+            (low.min(s), high.max(s))
+        });
+        let stable = self.recent[2].is_some() && !unstable && high.abs_diff(low) <= 15;
+        self.target = if depth < 4 {
+            TimeTarget {
+                ms: self.plan.soft_ms,
+                reason: TimeReason::Normal,
+            }
+        } else if falling {
+            TimeTarget {
+                ms: self.plan.hard_ms,
+                reason: TimeReason::Falling,
+            }
+        } else if unstable {
+            TimeTarget {
+                ms: self.plan.hard_ms,
+                reason: TimeReason::Unstable,
+            }
+        } else if stable {
+            TimeTarget {
+                ms: (self.plan.soft_ms.saturating_mul(3) / 5)
+                    .max(40)
+                    .min(self.plan.soft_ms),
+                reason: TimeReason::Stable,
+            }
+        } else {
+            TimeTarget {
+                ms: self.plan.soft_ms,
+                reason: TimeReason::Normal,
+            }
+        };
+        self.target
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +206,84 @@ mod tests {
             10000
         );
         assert_eq!(clock_budget_ms(None, 0, 1, None, 60000, Some(2500)), 2500);
+    }
+    #[test]
+    fn adaptive_clock_uses_only_saved_time_and_respects_caps() {
+        let mut bank = TimeBank::default();
+        let first = bank.plan(1000, 300_000, 10_000, 60_000);
+        assert_eq!(
+            (first.soft_ms, first.hard_ms, first.bank_before_ms),
+            (1000, 1000, 0)
+        );
+        assert_eq!(bank.settle(first, 480, true), 500);
+        let extra = bank.plan(1000, 300_000, 10_000, 60_000);
+        assert_eq!((extra.soft_ms, extra.hard_ms), (1000, 1500));
+        assert_eq!(bank.settle(extra, 1480, true), 0);
+        let cancel = bank.plan(1000, 300_000, 10_000, 60_000);
+        assert_eq!(bank.settle(cancel, 0, false), 0);
+        let tiny = bank.plan(1000, 300_000, 110, 60_000);
+        assert_eq!((tiny.soft_ms, tiny.hard_ms), (0, 0));
+        let mut total_soft = 0;
+        let mut total_charge = 0;
+        for m in 1..1000 {
+            let remaining = 300_000;
+            let soft = clock_budget_ms(Some(300_000), 3000, m, Some(remaining), 60000, None);
+            let p = bank.plan(soft, 300_000, remaining, 60000);
+            assert!(p.hard_ms <= soft + soft / 2 && p.hard_ms <= remaining - CLOCK_RESERVE_MS);
+            let use_ms = if m % 2 == 0 { p.hard_ms } else { p.soft_ms / 2 };
+            total_soft += p.soft_ms;
+            total_charge += use_ms;
+            bank.settle(p, use_ms.saturating_sub(SEARCH_RESERVE_MS), true);
+            assert!(total_charge <= total_soft);
+        }
+        bank.reset();
+        assert_eq!(bank.plan(1000, 300_000, 10_000, 60_000).bank_before_ms, 0);
+        let p = bank.plan(1000, 300_000, 10_000, 1100);
+        bank.settle(p, 0, true);
+        let p = bank.plan(1000, 300_000, 10_000, 1100);
+        assert_eq!(p.hard_ms, 1100);
+        let p = bank.plan(1000, 300_000, 1170, 1100);
+        assert_eq!(p.hard_ms, 1050);
+    }
+    #[test]
+    fn adaptive_iteration_targets_are_bounded_and_seed_is_one_observation() {
+        let mut bank = TimeBank::default();
+        let p = bank.plan(1000, 300_000, 10_000, 60_000);
+        bank.settle(p, 0, true);
+        let p = bank.plan(1000, 300_000, 10_000, 60_000);
+        let mut timer = MoveStability::new(p);
+        assert_eq!(timer.observe(5, 'a', 50).reason, TimeReason::Normal);
+        assert_eq!(timer.observe(5, 'a', 50).reason, TimeReason::Normal);
+        assert_eq!(timer.observe(6, 'a', 52).reason, TimeReason::Normal);
+        assert_eq!(
+            timer.observe(7, 'a', 48),
+            TimeTarget {
+                ms: 600,
+                reason: TimeReason::Stable
+            }
+        );
+        assert_eq!(
+            timer.observe(8, 'b', 47),
+            TimeTarget {
+                ms: 1500,
+                reason: TimeReason::Unstable
+            }
+        );
+        assert_eq!(
+            timer.observe(9, 'b', 0),
+            TimeTarget {
+                ms: 1500,
+                reason: TimeReason::Falling
+            }
+        );
+        assert_eq!(timer.observe(10, 'b', 1).reason, TimeReason::Falling);
+        assert_eq!(
+            timer.observe(11, 'b', 0),
+            TimeTarget {
+                ms: 600,
+                reason: TimeReason::Stable
+            }
+        );
     }
     #[test]
     fn clock() {

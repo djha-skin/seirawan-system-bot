@@ -1,4 +1,5 @@
 //! Iterative deepening negamax with the same move ordering and bounded quiescence as Python.
+use crate::clock::{AdaptivePlan, MoveStability, TimeTarget, SEARCH_RESERVE_MS};
 use crate::eval::{evaluate, insufficient, Mode, PawnCache, VALUES};
 use crate::tt::{Bound, Entry, Key, Table};
 use cozy_chess::util::display_uci_move;
@@ -125,6 +126,7 @@ pub struct Search {
     shared_nodes: Option<Arc<AtomicU64>>,
     threads: usize,
     deadline: Option<Instant>,
+    adaptive_time: Option<(Instant, MoveStability<Move>)>,
     stop: Arc<AtomicBool>,
     quiescence: bool,
     cache: bool,
@@ -161,6 +163,7 @@ impl Search {
             shared_nodes: None,
             threads: 1,
             deadline: seconds.map(|s| Instant::now() + s),
+            adaptive_time: None,
             stop,
             quiescence,
             cache,
@@ -196,6 +199,26 @@ impl Search {
     pub fn with_seed(mut self, seed: Option<SearchResult>) -> Self {
         self.seed = seed;
         self
+    }
+    /// Only real clock-managed moves use this controller. All deadlines are
+    /// absolute from the beginning of our turn, never the speculative start.
+    pub fn with_adaptive_time(mut self, start: Instant, plan: AdaptivePlan) -> Self {
+        self.deadline =
+            Some(start + Duration::from_millis(plan.soft_ms.saturating_sub(SEARCH_RESERVE_MS)));
+        self.adaptive_time = Some((start, MoveStability::new(plan)));
+        self
+    }
+    pub fn adaptive_target(&self) -> Option<TimeTarget> {
+        self.adaptive_time
+            .as_ref()
+            .map(|(_, policy)| policy.target())
+    }
+    fn observe_iteration(&mut self, result: SearchResult) {
+        if let (Some((start, policy)), Some(mv)) = (self.adaptive_time.as_mut(), result.mv) {
+            let target = policy.observe(result.depth, mv, result.score);
+            self.deadline =
+                Some(*start + Duration::from_millis(target.ms.saturating_sub(SEARCH_RESERVE_MS)));
+        }
     }
     /// Rank the opponent's legal replies with a full window, not fail-low
     /// alpha-beta bounds from ordinary root selection. Budgeted by stop.
@@ -568,6 +591,7 @@ impl Search {
                 qnodes: 0,
                 ..seed
             };
+            self.observe_iteration(result);
             info(result);
         }
         let start_depth = result.depth + 1;
@@ -592,6 +616,11 @@ impl Search {
             })
             .collect();
         for depth in start_depth..=self.max_depth {
+            // The adaptive deadline changes only between completed root
+            // iterations. Child workers receive the same absolute deadline.
+            for worker in &mut workers {
+                worker.deadline = self.deadline;
+            }
             let moves = self.ordered(b, result.mv, 0, false);
             // Young brothers wait: establish an exact PV score first.
             hist.push(moves[0].child.clone());
@@ -638,6 +667,7 @@ impl Search {
                 nodes: self.nodes + workers.iter().map(|w| w.nodes).sum::<u64>(),
                 qnodes: self.qnodes + workers.iter().map(|w| w.qnodes).sum::<u64>(),
             };
+            self.observe_iteration(result);
             info(result);
             if best.1.abs() > MATE - 1000 {
                 break;
@@ -691,6 +721,7 @@ impl Search {
                 qnodes: 0,
                 ..seed
             };
+            self.observe_iteration(result);
             info(result);
         }
         let start_depth = result.depth + 1;
@@ -733,6 +764,7 @@ impl Search {
                 nodes: self.nodes,
                 qnodes: self.qnodes,
             };
+            self.observe_iteration(result);
             info(result);
             if alpha.abs() > MATE - 1000 {
                 break;

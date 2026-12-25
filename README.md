@@ -525,3 +525,92 @@ taskset -c 0-2 .venv/bin/python optimization_benchmark.py \
   --before /path/to/v0.9.0/seirawan-system --seconds 1.5 --threads 3 --repeats 2 \
   --out results/search-optimization/final-timed.json
 ```
+
+
+## v0.11.0 adaptive game clock (candidate)
+
+The original geometric allocation remains the soft budget. `AdaptiveTime`
+is a UCI check option (default on); set it to false to use the v0.10.0
+fixed geometric behavior. Only ordinary real game-clock searches use
+adaptation. Explicit movetime, depth and node commands preserve their
+existing budgets and neither accrue nor spend credit. Book moves still
+defer the geometric clock anchor and are not credited.
+
+The time-management idea comes from Stockfish's
+[official search.cpp, time-management section](https://github.com/official-stockfish/Stockfish/blob/eddeb1efac08b29133ff001c2ac82cb4f9afa60f/src/search.cpp)
+(`fallingEval`, `timeReduction`, `bestMoveInstability`). This is a small
+independent policy using completed root results, not Stockfish's tuned
+formula, and does not change any Seirawan scoring or search heuristic:
+
+- Start each real move with the normal geometric allowance. From depth
+  four, if the last three completed iterations agree on the best move
+  and their total score range is at most 15 centipawns, target 60% of
+  the soft allowance (minimum 40ms, never above soft).
+- If a recent best move changed or evaluation fell by at least 40cp
+  versus either of the previous two completed iterations, allow a larger
+  target. Without credit, that is just the soft allowance. A forced legal
+  reply returns immediately; proved mates and the existing depth cap
+  can also end search before the target.
+- Extension is limited to saved bank credit, at most half the current
+  soft budget, `MaxTimeMs`, and actual reported remaining time minus
+  the existing 120ms clock reserve. The recursive search additionally
+  reserves 20ms for handoff. A deadline changes only between completed
+  root iterations, and all workers use the same absolute target.
+  A newly stable result can shorten a deadline after that iteration;
+  elapsed time already spent cannot be reclaimed.
+- Count real own-turn elapsed milliseconds plus the 20ms search reserve.
+  Unused soft allowance is credited, and use beyond soft debits that
+  credit. The bank is capped at 10% of the initial base and 30 seconds,
+  whichever is smaller. It cannot finance a future move based on
+  expected savings. Unexpected positions, repeated roots, new games
+  and relevant option changes reset the bank; external stop cannot
+  mint credit. The next eligible root must be a legal opponent reply
+  after the previously issued move.
+- Ponder remains bonus calculation. On a direct hit, own-turn timing
+  starts at receipt of `ponderhit`, including speculative-worker join
+  overhead; on a miss it starts at the real `go`. A completed speculative
+  result is just one observation, not evidence of three stable iterations.
+  Only real own-clock work is charged or generates savings.
+
+This is a heuristic for allocating time, not calibrated confidence:
+a stable move can still be wrong, and an unstable move can merely be
+one of several near-equal alternatives. Actual process scheduling/GUI
+handoff can also delay a wall-clock response, which is why the existing
+reserves remain. Playing strength has not been measured.
+
+### Real-clock tests on the laptop
+
+```sh
+cargo test --locked
+cargo build --release --locked
+taskset -c 0-2 .venv/bin/python adaptive_clock_benchmark.py --expect-demo
+taskset -c 0-2 .venv/bin/python ponder_benchmark.py --wait 1.5 --ms 350
+```
+
+The benchmark uses a deliberately short 12-second base and 500ms
+increment so the test finishes quickly. On a single laptop CPU, a
+stable opening search with normal allowance 867ms reached depth 7 in
+about 500ms rather than 847ms with adaptation off, selecting the same
+move and saving 346ms of credit. The forced-reply example used 1ms
+of measured own-turn time and saved 618ms from its 639ms allocation.
+After a real legal opponent reply, a falling evaluation justified
+extending 634ms to 951ms; that search used 932ms and reached depth 7,
+versus depth 6 in about 614ms without adaptation. The bank fell from
+618ms to 300ms. These are small synthetic protocol/clock tests, not a
+claim of increased Elo. The optional `--expect-demo` assertion is for
+the laptop timing examples and may not apply at very different CPU speeds.
+
+Tests also cover a zero allocation under 120ms remaining, new game and
+repeated-root resets, exact budget bounds, repeated-budget safety over
+999 moves, explicit movetime/depth/nodes bypass, raw UCI primary/alternate/
+unpredicted ponder replies, and python-chess real-clock ponder hit/miss.
+
+The original explicit-clock pondering benchmark still passes, with 350ms
+commands returning in roughly 331–335ms. A separate fixed-depth-five A/B
+on 11 positions × two repeats, using the v0.10.0 reference binary and
+adaptive candidate, returns identical scores, moves, depths, and node
+counts (559,220 nodes each trial). The frozen 1,164 position evaluation
+regression also remains unchanged. The opening-book benchmark confirms
+the unchanged deferred geometric anchor (first searched move's allowance
+12,718ms, second 12,387ms in the 5+3 example). A real-clock search stopped
+externally at 1ms also earned zero bank credit.

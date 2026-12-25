@@ -1,8 +1,11 @@
 use cozy_chess::util::parse_uci_move;
-use cozy_chess::{Board, Color};
+use cozy_chess::{Board, Color, Move};
 use seirawan_system::{
     book::{Book, DeferredClock},
-    clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
+    clock::{
+        clock_budget_ms, AdaptivePlan, TimeBank, TimeReason, TimeTarget, DEFAULT_TIME_MS,
+        SEARCH_RESERVE_MS,
+    },
     eval::{evaluate, legacy_terms, relative_terms, seirawan_terms, Mode},
     ponder::{predicted_reply, BranchResult, PonderJob},
     search::{legal_moves, uci_move, Search, SearchResult, MATE},
@@ -12,12 +15,94 @@ use std::{
     io::{self, BufRead, Write},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
+/// Bank continuity requires a real legal opponent reply after the last
+/// issued move. Repeated or unrelated analysis positions cannot accumulate
+/// credits even if a GUI omitted ucinewgame.
+#[derive(Default)]
+struct GameClock {
+    bank: TimeBank,
+    expected: Option<Board>,
+}
+impl GameClock {
+    fn reset(&mut self) {
+        self.bank.reset();
+        self.expected = None;
+    }
+    fn plan(
+        &mut self,
+        b: &Board,
+        soft: u64,
+        initial: u64,
+        remaining: u64,
+        cap: u64,
+    ) -> AdaptivePlan {
+        let continuing = self.expected.take().is_some_and(|after| {
+            if after.side_to_move() == b.side_to_move() {
+                return false;
+            }
+            after.generate_moves(|moves| {
+                moves.into_iter().any(|m| {
+                    let mut next = after.clone();
+                    next.play_unchecked(m);
+                    next == *b
+                })
+            })
+        });
+        if !continuing {
+            self.bank.reset();
+        }
+        self.bank.plan(soft, initial, remaining, cap)
+    }
+    fn settle(
+        &mut self,
+        b: &Board,
+        mv: Option<Move>,
+        plan: AdaptivePlan,
+        elapsed: u64,
+        allow_credit: bool,
+    ) -> u64 {
+        if let Some(m) = mv.filter(|&m| b.is_legal(m)) {
+            let mut after = b.clone();
+            after.play_unchecked(m);
+            self.expected = Some(after);
+            self.bank.settle(plan, elapsed, allow_credit)
+        } else {
+            self.reset();
+            0
+        }
+    }
+}
+fn elapsed_ms(start: Instant) -> u64 {
+    (start.elapsed().as_micros().saturating_add(999) / 1000).min(u64::MAX as u128) as u64
+}
+fn settle_clock(
+    clock: &Mutex<GameClock>,
+    b: &Board,
+    mv: Option<Move>,
+    plan: AdaptivePlan,
+    started: Instant,
+    target: TimeTarget,
+    allow_credit: bool,
+) {
+    let elapsed = elapsed_ms(started);
+    let bank = clock
+        .lock()
+        .unwrap()
+        .settle(b, mv, plan, elapsed, allow_credit);
+    emit(&format!(
+        "info string adaptive time target {} ms reason {} used {} ms bank {} ms",
+        target.ms,
+        target.reason.name(),
+        elapsed,
+        bank
+    ));
+}
 fn emit(s: &str) {
     let mut o = io::stdout().lock();
     let _ = writeln!(o, "{}", s);
@@ -164,6 +249,8 @@ fn main() {
     let mut own_book = false;
     let book = Book::new();
     let mut opening_clock = DeferredClock::default();
+    let game_clock = Arc::new(Mutex::new(GameClock::default()));
+    let mut adaptive_enabled = true;
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -202,6 +289,7 @@ fn main() {
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
                 emit("option name Quiescence type check default true");
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
+                emit("option name AdaptiveTime type check default true");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
                 emit("option name IncrementMs type spin default -1 min -1 max 3600000");
                 emit("uciok");
@@ -229,11 +317,21 @@ fn main() {
                             "Ponder" => {
                                 ponder_enabled = val == "true";
                             }
+                            "AdaptiveTime" => {
+                                if val == "true" || val == "false" {
+                                    let enable = val == "true";
+                                    if adaptive_enabled != enable {
+                                        game_clock.lock().unwrap().reset();
+                                    }
+                                    adaptive_enabled = enable;
+                                }
+                            }
                             "OwnBook" => {
                                 if val == "true" || val == "false" {
                                     let enabled = val == "true";
                                     if own_book != enabled {
                                         opening_clock = DeferredClock::default();
+                                        game_clock.lock().unwrap().reset();
                                     }
                                     own_book = enabled;
                                 }
@@ -264,20 +362,28 @@ fn main() {
                             }
                             "InitialTimeMs" => {
                                 if let Ok(x) = val.parse::<i64>() {
-                                    initial = if x < 0 {
+                                    let next = if x < 0 {
                                         None
                                     } else {
                                         Some((x as u64).min(86400000))
                                     };
+                                    if next != initial {
+                                        game_clock.lock().unwrap().reset();
+                                    }
+                                    initial = next;
                                 }
                             }
                             "IncrementMs" => {
                                 if let Ok(x) = val.parse::<i64>() {
-                                    inc = if x < 0 {
+                                    let next = if x < 0 {
                                         None
                                     } else {
                                         Some((x as u64).min(3600000))
                                     };
+                                    if next != inc {
+                                        game_clock.lock().unwrap().reset();
+                                    }
+                                    inc = next;
                                 }
                             }
                             "Quiescence" => {
@@ -305,6 +411,7 @@ fn main() {
                 hist = vec![b.clone()];
                 observed = None;
                 opening_clock = DeferredClock::default();
+                game_clock.lock().unwrap().reset();
                 if let Some(t) = &table {
                     t.clear();
                 }
@@ -323,6 +430,7 @@ fn main() {
                 }
             }
             "go" => {
+                let own_started = ponder_hit.unwrap_or_else(Instant::now);
                 halt(&mut worker, &stop);
                 if let Some(job) = ponder_job.take() {
                     saved = finish_ponder(job, true);
@@ -420,6 +528,56 @@ fn main() {
                         decay_move
                     ));
                 }
+                // Only ordinary real game-clock commands accrue or spend
+                // credit. Explicit movetime, depth and node searches retain
+                // their previous semantics and never touch the bank.
+                let adaptive_plan = if adaptive_enabled && timed_game && explicit.is_none() {
+                    remaining.map(|remaining| {
+                        game_clock.lock().unwrap().plan(
+                            &b,
+                            ms,
+                            base.unwrap_or(remaining),
+                            remaining,
+                            cap,
+                        )
+                    })
+                } else {
+                    None
+                };
+                if let Some(plan) = adaptive_plan {
+                    emit(&format!(
+                        "info string adaptive clock soft {} ms hard {} ms bank {} ms",
+                        plan.soft_ms, plan.hard_ms, plan.bank_before_ms
+                    ));
+                    let legal = legal_moves(&b);
+                    if legal.len() == 1 {
+                        let mv = Some(legal[0]);
+                        settle_clock(
+                            &game_clock,
+                            &b,
+                            mv,
+                            plan,
+                            own_started,
+                            TimeTarget {
+                                ms: 0,
+                                reason: TimeReason::Forced,
+                            },
+                            true,
+                        );
+                        emit_move(
+                            &b,
+                            &hist,
+                            mv,
+                            ponder_enabled,
+                            mode,
+                            q,
+                            table.as_deref(),
+                            None,
+                        );
+                        saved.clear();
+                        continue;
+                    }
+                }
                 // Fixed depth/node analysis remains independent and reproducible.
                 let seed = if timed_game {
                     saved
@@ -440,6 +598,8 @@ fn main() {
                 saved.clear();
                 stop = Arc::new(AtomicBool::new(false));
                 let cancel = Arc::clone(&stop);
+                let cancelled = Arc::clone(&cancel);
+                let clock = Arc::clone(&game_clock);
                 let p = b.clone();
                 let h = hist.clone();
                 let current_mode = mode;
@@ -451,6 +611,9 @@ fn main() {
                         .with_threads(threads)
                         .with_table(shared_table.clone())
                         .with_seed(seed);
+                    if let Some(plan) = adaptive_plan {
+                        s = s.with_adaptive_time(own_started, plan);
+                    }
                     let r = s.run(&p, &h, |r| {
                         if let Some(m) = r.mv {
                             emit(&format!(
@@ -466,6 +629,17 @@ fn main() {
                         "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {}",
                         s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs
                     ));
+                    if let (Some(plan), Some(target)) = (adaptive_plan, s.adaptive_target()) {
+                        settle_clock(
+                            &clock,
+                            &p,
+                            r.mv,
+                            plan,
+                            own_started,
+                            target,
+                            !cancelled.load(Ordering::Relaxed),
+                        );
+                    }
                     emit_move(
                         &p,
                         &h,
@@ -497,5 +671,34 @@ fn main() {
     halt(&mut worker, &stop);
     if let Some(job) = ponder_job.take() {
         finish_ponder(job, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn game_bank_continuity_and_restart() {
+        let mut c = GameClock::default();
+        let start = Board::default();
+        let p = c.plan(&start, 1000, 300_000, 300_000, 60_000);
+        let m = parse_uci_move(&start, "e2e4").unwrap();
+        assert_eq!(c.settle(&start, Some(m), p, 480, true), 500);
+        let mut next = start.clone();
+        next.play_unchecked(m);
+        next.play_unchecked(parse_uci_move(&next, "e7e5").unwrap());
+        let p = c.plan(&next, 1000, 300_000, 300_000, 60_000);
+        assert_eq!((p.bank_before_ms, p.hard_ms), (500, 1500));
+        let m = parse_uci_move(&next, "g1f3").unwrap();
+        c.settle(&next, Some(m), p, 480, true);
+        let repeat = c.plan(&next, 1000, 300_000, 300_000, 60_000);
+        assert_eq!(repeat.bank_before_ms, 0);
+        c.settle(&next, Some(m), repeat, 0, true);
+        c.reset();
+        assert_eq!(
+            c.plan(&start, 1000, 300_000, 300_000, 60_000)
+                .bank_before_ms,
+            0
+        );
     }
 }
