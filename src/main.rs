@@ -250,7 +250,7 @@ fn main() {
     let book = Book::new();
     let mut opening_clock = DeferredClock::default();
     let game_clock = Arc::new(Mutex::new(GameClock::default()));
-    let mut adaptive_enabled = true;
+    let mut adaptive_enabled = false;
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -289,7 +289,7 @@ fn main() {
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
                 emit("option name Quiescence type check default true");
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
-                emit("option name AdaptiveTime type check default true");
+                emit("option name AdaptiveTime type check default false");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
                 emit("option name IncrementMs type spin default -1 min -1 max 3600000");
                 emit("uciok");

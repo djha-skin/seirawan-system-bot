@@ -527,11 +527,13 @@ taskset -c 0-2 .venv/bin/python optimization_benchmark.py \
 ```
 
 
-## v0.11.0 adaptive game clock (candidate)
+## Adaptive game clock (introduced in v0.11.0)
 
 The original geometric allocation remains the soft budget. `AdaptiveTime`
-is a UCI check option (default on); set it to false to use the v0.10.0
-fixed geometric behavior. Only ordinary real game-clock searches use
+is an opt-in UCI check option (default off since v0.12.1). The default
+uses the fixed geometric budget; set it to true to enable adaptive
+time allocation. Pondering and its speculative reuse are independent
+of this option. Only ordinary real game-clock searches use
 adaptation. Explicit movetime, depth and node commands preserve their
 existing budgets and neither accrue nor spend credit. Book moves still
 defer the geometric clock anchor and are not credited.

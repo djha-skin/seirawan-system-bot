@@ -20,7 +20,8 @@ SETTLE_RE = re.compile(r"info string adaptive time target (\d+) ms reason (\w+) 
 
 def configure(u, adaptive=True):
     u.send(f"setoption name InitialTimeMs value {INITIAL}")
-    u.send(f"setoption name AdaptiveTime value {'true' if adaptive else 'false'}")
+    if adaptive is not None:
+        u.send(f"setoption name AdaptiveTime value {'true' if adaptive else 'false'}")
     u.send("isready")
     u.until("readyok")
 
@@ -60,6 +61,38 @@ def go(u, board, label, *, adaptive=True, command=CLOCK,
     result["case"] = label
     print(json.dumps(result), flush=True)
     return result
+
+
+def default_matches_explicit_false(binary):
+    # Exercise real clock commands, not explicit depth limits (which bypass
+    # adaptation). A small MaxDepth option makes the result deterministic.
+    rows = []
+    for adaptive in (None, False, True):
+        u = UCI(binary, 1)
+        try:
+            u.send("uci")
+            options = u.until("uciok")
+            assert "option name AdaptiveTime type check default false" in options
+            configure(u, adaptive)
+            u.send("setoption name MaxDepth value 3")
+            u.send("position startpos")
+            started = time.monotonic()
+            u.send("go " + CLOCK)
+            lines = u.until("bestmove")
+            row = parse(lines, chess.Board(), time.monotonic()-started,
+                        adaptive=adaptive is True)
+            row["clock_budget"] = next(line for line in lines
+                                       if line.startswith("info string clock budget "))
+            row["iterations"] = [line for line in lines if line.startswith("info depth ")]
+            row["case"] = "default" if adaptive is None else str(adaptive).lower()
+            rows.append(row)
+            print(json.dumps(row), flush=True)
+        finally:
+            u.close()
+    for key in ("move", "depth", "clock_budget", "iterations"):
+        assert rows[0][key] == rows[1][key], rows
+    assert rows[2]["bank_after_ms"] > 0, rows
+    return rows
 
 
 def stable_demo(binary, expect_demo):
@@ -188,12 +221,15 @@ def raw_ponder(binary, mode):
         u.close()
 
 
-def python_chess_game(binary, hit):
+def python_chess_game(binary, hit, adaptive=True):
     board = board_for("e2e4 e7e5 g1f3 b8c6".split())
     game = object()
     limit = chess.engine.Limit(white_clock=20, black_clock=20, white_inc=.5, black_inc=.5)
     with chess.engine.SimpleEngine.popen_uci([binary]) as engine:
-        engine.configure({"Threads":3, "Hash":16, "OwnBook":False, "InitialTimeMs":INITIAL})
+        options = {"Threads":3, "Hash":16, "OwnBook":False, "InitialTimeMs":INITIAL}
+        if adaptive is not None:
+            options["AdaptiveTime"] = adaptive
+        engine.configure(options)
         first = engine.play(board, limit, game=game, ponder=True, info=chess.engine.INFO_ALL)
         assert first.move in board.legal_moves
         board.push(first.move)
@@ -207,10 +243,10 @@ def python_chess_game(binary, hit):
         assert response.move in board.legal_moves
         assert elapsed < 1.6, elapsed
         message = response.info.get("string", "")
-        assert message.startswith("adaptive time target "), response.info
+        assert message.startswith("adaptive time target ") == (adaptive is True), response.info
         print(json.dumps({"case":"python-chess-clock-ponderhit" if hit else "python-chess-clock-miss",
                           "elapsed_ms":round(elapsed*1000,2),"depth":response.info.get("depth"),
-                          "adaptive":message}),flush=True)
+                          "adaptive_enabled": adaptive is True, "info_string":message}),flush=True)
 
 
 if __name__=="__main__":
@@ -219,6 +255,7 @@ if __name__=="__main__":
     parser.add_argument("--expect-demo",action="store_true",
                         help="Require the laptop early-stop and extension examples, not portable to very different speeds")
     args=parser.parse_args()
+    default_matches_explicit_false(args.binary)
     stable_demo(args.binary,args.expect_demo)
     forced_and_extension(args.binary,args.expect_demo)
     explicit_limits(args.binary)
@@ -227,3 +264,4 @@ if __name__=="__main__":
         raw_ponder(args.binary,mode)
     for hit in (True,False):
         python_chess_game(args.binary,hit)
+        python_chess_game(args.binary,hit,adaptive=None)
