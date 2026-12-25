@@ -128,6 +128,7 @@ pub struct Search {
     stop: Arc<AtomicBool>,
     quiescence: bool,
     cache: bool,
+    pvs: bool,
     pub nodes: u64,
     pub qnodes: u64,
     pub tt_hits: u64,
@@ -162,6 +163,7 @@ impl Search {
             stop,
             quiescence,
             cache,
+            pvs: true,
             nodes: 0,
             qnodes: 0,
             tt_hits: 0,
@@ -444,9 +446,21 @@ impl Search {
         }
         let mut best = -MATE;
         let mut best_move = None;
-        for m in moves {
+        for (index, m) in moves.into_iter().enumerate() {
             hist.push(m.child.clone());
-            let score = self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1);
+            // Principal variation search: later moves only need to prove
+            // they can improve alpha. Re-search any promising non-cutoff
+            // result at the original full window to retain exact minimax.
+            let score = if self.pvs && index > 0 && alpha + 1 < beta {
+                match self.negamax(&m.child, hist, depth - 1, -alpha - 1, -alpha, ply + 1) {
+                    Ok(v) if -v > alpha && -v < beta => {
+                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+                    }
+                    result => result,
+                }
+            } else {
+                self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+            };
             hist.pop();
             let score = -score?;
             if best_move.is_none() || score > best {
@@ -563,6 +577,7 @@ impl Search {
                     self.quiescence,
                     self.cache,
                 );
+                worker.pvs = self.pvs;
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
                 worker.table = self.table.clone();
@@ -677,9 +692,18 @@ impl Search {
             let mut alpha = -MATE;
             let mut best = None;
             let mut interrupted = false;
-            for m in self.ordered(b, result.mv, 0, false) {
+            for (index, m) in self.ordered(b, result.mv, 0, false).into_iter().enumerate() {
                 hist.push(m.child.clone());
-                let score = self.negamax(&m.child, &mut hist, depth - 1, -MATE, -alpha, 1);
+                let score = if self.pvs && index > 0 && alpha + 1 < MATE {
+                    match self.negamax(&m.child, &mut hist, depth - 1, -alpha - 1, -alpha, 1) {
+                        Ok(v) if -v > alpha && -v < MATE => {
+                            self.negamax(&m.child, &mut hist, depth - 1, -MATE, -alpha, 1)
+                        }
+                        result => result,
+                    }
+                } else {
+                    self.negamax(&m.child, &mut hist, depth - 1, -MATE, -alpha, 1)
+                };
                 hist.pop();
                 let score = match score {
                     Ok(v) => -v,
@@ -834,6 +858,41 @@ mod tests {
         assert!(again.tt_prior_hits > 0);
         assert!(again.tt_cutoffs > 0);
         assert!(b.is_legal(reused.mv.unwrap()));
+    }
+    #[test]
+    fn pvs_preserves_full_window_minimax() {
+        let positions = [
+            Board::default(),
+            "6k1/8/2p5/3r4/4Q3/8/8/4K3 w - - 0 1".parse().unwrap(),
+            "7k/5Q2/6K1/8/8/8/8/8 w - - 0 1".parse().unwrap(),
+            "4k3/8/4p3/3pP3/3P4/2K5/8/8 w - - 0 1".parse().unwrap(),
+            "r3k2r/ppp2ppp/1bn1bn2/3qp3/3P4/2N1BN2/PPP1BPPP/R2QK2R w KQkq - 0 1"
+                .parse()
+                .unwrap(),
+        ];
+        for b in positions {
+            for threads in [1, 3] {
+                let mut results = Vec::new();
+                for pvs in [false, true] {
+                    let mut search = Search::new(
+                        Mode::Seirawan,
+                        4,
+                        None,
+                        None,
+                        Arc::new(AtomicBool::new(false)),
+                        true,
+                        true,
+                    )
+                    .with_threads(threads)
+                    .with_table(Some(Arc::new(Table::new(4))));
+                    search.pvs = pvs;
+                    let r = search.run(&b, &[], |_| {});
+                    assert!(b.is_legal(r.mv.unwrap()));
+                    results.push((r.score, r.depth));
+                }
+                assert_eq!(results[0], results[1], "{b}");
+            }
+        }
     }
     #[test]
     fn repetition() {
