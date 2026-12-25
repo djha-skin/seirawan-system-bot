@@ -4,7 +4,8 @@ use seirawan_system::{
     book::{Book, DeferredClock},
     clock::{clock_budget_ms, DEFAULT_TIME_MS, SEARCH_RESERVE_MS},
     eval::{evaluate, legacy_terms, relative_terms, seirawan_terms, Mode},
-    search::{uci_move, Search, SearchResult, MATE},
+    ponder::{predicted_reply, BranchResult, PonderJob},
+    search::{legal_moves, uci_move, Search, SearchResult, MATE},
     tt::Table,
 };
 use std::{
@@ -14,7 +15,7 @@ use std::{
         Arc,
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn emit(s: &str) {
@@ -27,6 +28,52 @@ fn halt(worker: &mut Option<JoinHandle<()>>, stop: &Arc<AtomicBool>) {
         stop.store(true, Ordering::Relaxed);
         let _ = w.join();
     }
+}
+fn finish_ponder(job: PonderJob, reply: bool) -> Vec<BranchResult> {
+    let b = job.predicted.clone();
+    let h = job.history.clone();
+    let results = job.finish();
+    if reply {
+        // UCI stop requires exactly one bestmove for the predicted position.
+        // Python-chess discards this move on a prediction miss.
+        let mv = results
+            .iter()
+            .find(|r| r.matches(&b, &h))
+            .and_then(|r| r.result.mv)
+            .filter(|&m| b.is_legal(m))
+            .or_else(|| legal_moves(&b).first().copied());
+        emit(&format!(
+            "bestmove {}",
+            mv.map(|m| uci_move(&b, m)).unwrap_or("0000".into())
+        ));
+    }
+    results
+}
+fn emit_move(
+    b: &Board,
+    hist: &[Board],
+    m: Option<cozy_chess::Move>,
+    ponder: bool,
+    mode: Mode,
+    q: bool,
+    table: Option<&Table>,
+    book_reply: Option<cozy_chess::Move>,
+) {
+    let Some(m) = m else {
+        emit("bestmove 0000");
+        return;
+    };
+    let mut response = format!("bestmove {}", uci_move(b, m));
+    if ponder {
+        if let Some(reply) = book_reply.or_else(|| predicted_reply(b, hist, m, mode, q, table)) {
+            let mut child = b.clone();
+            child.play_unchecked(m);
+            if child.is_legal(reply) {
+                response.push_str(&format!(" ponder {}", uci_move(&child, reply)));
+            }
+        }
+    }
+    emit(&response);
 }
 fn pos(tokens: &[&str]) -> Result<(Board, Vec<Board>), String> {
     if tokens.len() < 2 {
@@ -110,6 +157,9 @@ fn main() {
     let mut b = Board::default();
     let mut hist = vec![b.clone()];
     let mut worker: Option<JoinHandle<()>> = None;
+    let mut ponder_job: Option<PonderJob> = None;
+    let mut saved: Vec<BranchResult> = Vec::new();
+    let mut ponder_enabled = false;
     let mut stop = Arc::new(AtomicBool::new(false));
     let mut own_book = false;
     let book = Book::new();
@@ -123,9 +173,19 @@ fn main() {
     let mut inc: Option<u64> = None;
     let mut q = true;
     for line in io::stdin().lock().lines() {
-        let Ok(line) = line else {
+        let Ok(mut line) = line else {
             break;
         };
+        let mut ponder_hit = None;
+        if line.trim() == "ponderhit" {
+            let Some(job) = ponder_job.take() else {
+                continue;
+            };
+            ponder_hit = Some(Instant::now());
+            line = job.command.clone();
+            saved = finish_ponder(job, false);
+            emit("info string ponderhit; starting normal clock budget");
+        }
         let t: Vec<_> = line.split_whitespace().collect();
         if t.is_empty() {
             continue;
@@ -135,6 +195,7 @@ fn main() {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
                 emit("option name EvalMode type combo default seirawan var seirawan");
+                emit("option name Ponder type check default false");
                 emit("option name OwnBook type check default false");
                 emit("option name Hash type spin default 16 min 0 max 128");
                 emit("option name Threads type spin default 1 min 1 max 64");
@@ -148,6 +209,10 @@ fn main() {
             "isready" => emit("readyok"),
             "setoption" => {
                 halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    finish_ponder(job, true);
+                }
+                saved.clear();
                 if let (Some(n), Some(v)) = (
                     t.iter().position(|&s| s == "name"),
                     t.iter().position(|&s| s == "value"),
@@ -160,6 +225,9 @@ fn main() {
                                 if val != "seirawan" {
                                     emit("info string Only the source-aligned Seirawan evaluator is supported");
                                 }
+                            }
+                            "Ponder" => {
+                                ponder_enabled = val == "true";
                             }
                             "OwnBook" => {
                                 if val == "true" || val == "false" {
@@ -229,6 +297,10 @@ fn main() {
             }
             "ucinewgame" => {
                 halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    finish_ponder(job, true);
+                }
+                saved.clear();
                 b = Board::default();
                 hist = vec![b.clone()];
                 observed = None;
@@ -239,6 +311,9 @@ fn main() {
             }
             "position" => {
                 halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    saved = finish_ponder(job, true);
+                }
                 match pos(&t) {
                     Ok((p, h)) => {
                         b = p;
@@ -249,6 +324,29 @@ fn main() {
             }
             "go" => {
                 halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    saved = finish_ponder(job, true);
+                }
+                if t.contains(&"ponder") {
+                    let command = t
+                        .iter()
+                        .filter(|&&x| x != "ponder")
+                        .copied()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    saved.clear();
+                    ponder_job = Some(PonderJob::start(
+                        command,
+                        b.clone(),
+                        hist.clone(),
+                        mode,
+                        depth,
+                        threads,
+                        q,
+                        table.clone(),
+                    ));
+                    continue;
+                }
                 let prefix = if b.side_to_move() == Color::White {
                     "w"
                 } else {
@@ -275,7 +373,19 @@ fn main() {
                             "info string opening book {}; clock decay deferred",
                             name
                         ));
-                        emit(&format!("bestmove {}", uci_move(&b, mv)));
+                        let mut child = b.clone();
+                        child.play_unchecked(mv);
+                        emit_move(
+                            &b,
+                            &hist,
+                            Some(mv),
+                            ponder_enabled,
+                            mode,
+                            q,
+                            table.as_deref(),
+                            book.lookup(&child).map(|x| x.0),
+                        );
+                        saved.clear();
                         continue;
                     }
                 }
@@ -288,13 +398,17 @@ fn main() {
                     .map(|x| (x as usize).clamp(1, depth))
                     .unwrap_or(depth);
                 let ms = clock_budget_ms(base, increment, decay_move, remaining, cap, explicit);
+                let handoff_ms = ponder_hit.map_or(0, |t| t.elapsed().as_millis() as u64);
                 let time = if (nodes.is_some() || requested_depth.is_some())
                     && explicit.is_none()
                     && remaining.is_none()
                 {
                     None
                 } else {
-                    Some(Duration::from_millis(ms.saturating_sub(SEARCH_RESERVE_MS)))
+                    Some(Duration::from_millis(
+                        ms.saturating_sub(SEARCH_RESERVE_MS)
+                            .saturating_sub(handoff_ms),
+                    ))
                 };
                 if time.is_some() {
                     emit(&format!(
@@ -306,6 +420,24 @@ fn main() {
                         decay_move
                     ));
                 }
+                // Fixed depth/node analysis remains independent and reproducible.
+                let seed = if timed_game {
+                    saved
+                        .iter()
+                        .find(|r| r.matches(&b, &hist) && r.result.depth > 0)
+                        .map(|r| r.result)
+                } else {
+                    None
+                };
+                if let Some(seed) = seed {
+                    emit(&format!(
+                        "info string ponder reuse depth {} on actual position",
+                        seed.depth
+                    ));
+                } else if !saved.is_empty() {
+                    emit("info string ponder miss; shared table retained");
+                }
+                saved.clear();
                 stop = Arc::new(AtomicBool::new(false));
                 let cancel = Arc::clone(&stop);
                 let p = b.clone();
@@ -313,10 +445,12 @@ fn main() {
                 let current_mode = mode;
                 let qq = q;
                 let shared_table = table.clone();
+                let return_ponder = ponder_enabled && timed_game;
                 worker = Some(thread::spawn(move || {
                     let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true)
                         .with_threads(threads)
-                        .with_table(shared_table);
+                        .with_table(shared_table.clone())
+                        .with_seed(seed);
                     let r = s.run(&p, &h, |r| {
                         if let Some(m) = r.mv {
                             emit(&format!(
@@ -332,19 +466,36 @@ fn main() {
                         "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {}",
                         s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs
                     ));
-                    emit(&format!(
-                        "bestmove {}",
-                        r.mv.map(|m| uci_move(&p, m)).unwrap_or("0000".into())
-                    ));
+                    emit_move(
+                        &p,
+                        &h,
+                        r.mv,
+                        return_ponder,
+                        current_mode,
+                        qq,
+                        shared_table.as_deref(),
+                        None,
+                    );
                 }));
             }
-            "stop" => halt(&mut worker, &stop),
+            "stop" => {
+                halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    saved = finish_ponder(job, true);
+                }
+            }
             "quit" => {
                 halt(&mut worker, &stop);
+                if let Some(job) = ponder_job.take() {
+                    finish_ponder(job, false);
+                }
                 break;
             }
             _ => {}
         }
     }
     halt(&mut worker, &stop);
+    if let Some(job) = ponder_job.take() {
+        finish_ponder(job, false);
+    }
 }

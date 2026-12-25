@@ -136,6 +136,7 @@ pub struct Search {
     pub tt_prior_cutoffs: u64,
     table: Option<Arc<Table>>,
     generation: u32,
+    seed: Option<SearchResult>,
     eval_cache: HashMap<[u64; 9], i32>,
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
@@ -169,6 +170,7 @@ impl Search {
             tt_prior_cutoffs: 0,
             table: None,
             generation: 0,
+            seed: None,
             eval_cache: HashMap::new(),
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
@@ -184,6 +186,39 @@ impl Search {
         self.generation = table.as_ref().map_or(0, |t| t.next_generation());
         self.table = table;
         self
+    }
+    /// A completed result for this exact board/history, obtained during
+    /// speculation. The caller validates the board and history.
+    pub fn with_seed(mut self, seed: Option<SearchResult>) -> Self {
+        self.seed = seed;
+        self
+    }
+    /// Rank the opponent's legal replies with a full window, not fail-low
+    /// alpha-beta bounds from ordinary root selection. Budgeted by stop.
+    pub fn rank_replies(&mut self, b: &Board, history: &[Board], depth: usize) -> Vec<Move> {
+        let mut hist = history.to_vec();
+        if hist.last() != Some(b) {
+            hist.push(b.clone());
+        }
+        let moves = self.ordered(b, self.root_hint(b, &hist), 0, false);
+        let mut scored = Vec::with_capacity(moves.len());
+        for (i, m) in moves.iter().enumerate() {
+            hist.push(m.child.clone());
+            let score = self.negamax(&m.child, &mut hist, depth.saturating_sub(1), -MATE, MATE, 1);
+            hist.pop();
+            match score {
+                Ok(v) => scored.push((i, -v)),
+                Err(_) => break,
+            }
+        }
+        scored.sort_by_key(|&(i, score)| (std::cmp::Reverse(score), i));
+        let mut result: Vec<_> = scored.iter().map(|&(i, _)| moves[i].mv).collect();
+        for m in moves {
+            if !result.contains(&m.mv) {
+                result.push(m.mv);
+            }
+        }
+        result
     }
     fn root_hint(&self, b: &Board, hist: &[Board]) -> Option<Move> {
         self.table
@@ -505,6 +540,17 @@ impl Search {
             nodes: 0,
             qnodes: 0,
         };
+        if let Some(seed) = self.seed.filter(|r| {
+            r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
+        }) {
+            result = SearchResult {
+                nodes: 0,
+                qnodes: 0,
+                ..seed
+            };
+            info(result);
+        }
+        let start_depth = result.depth + 1;
         self.shared_nodes = self.node_limit.map(|_| Arc::new(AtomicU64::new(0)));
         let mut workers: Vec<_> = (1..self.threads.min(first.len()))
             .map(|_| {
@@ -524,7 +570,7 @@ impl Search {
                 worker
             })
             .collect();
-        for depth in 1..=self.max_depth {
+        for depth in start_depth..=self.max_depth {
             let moves = self.ordered(b, result.mv, 0, false);
             // Young brothers wait: establish an exact PV score first.
             hist.push(moves[0].child.clone());
@@ -616,7 +662,18 @@ impl Search {
             nodes: 0,
             qnodes: 0,
         };
-        for depth in 1..=self.max_depth {
+        if let Some(seed) = self.seed.filter(|r| {
+            r.depth > 0 && r.depth <= self.max_depth && r.mv.is_some_and(|m| b.is_legal(m))
+        }) {
+            result = SearchResult {
+                nodes: 0,
+                qnodes: 0,
+                ..seed
+            };
+            info(result);
+        }
+        let start_depth = result.depth + 1;
+        for depth in start_depth..=self.max_depth {
             let mut alpha = -MATE;
             let mut best = None;
             let mut interrupted = false;

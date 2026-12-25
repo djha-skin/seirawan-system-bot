@@ -387,3 +387,68 @@ In a separate single-run matched one-second test, one of seven positions
 gained a ply and none lost depth (7,6,5,5,5,6,12 → 7,7,5,5,5,6,12).
 Nodes at the last completed iteration rose from 1,881,880 to 2,259,854.
 These are laptop CPU measurements, not a Raspberry Pi or Elo claim.
+
+
+## Opponent-clock pondering (v0.9.0)
+
+Standard UCI `Ponder` is optional and off by default. Enable the GUI's
+pondering setting (for lichess-bot, set the bridge's `engine.ponder: true`,
+not a managed UCI option). After returning our move, the engine supplies
+one legal predicted reply in `bestmove ... ponder ...`, using the
+transposition table's principal reply when available and a cheap static
+ranking fallback otherwise. In the opening book it can predict a book
+reply directly. This is compatible with python-chess's existing UCI
+pondering protocol; no private extension to the bridge is necessary.
+
+When the GUI sends `go ponder` on the predicted position, the engine
+reconstructs the opponent's turn from the supplied move history. It keeps
+the principal prediction and ranks the other legal replies using
+full-window shallow negamax (bounded to 100 ms and interruptible). It
+speculates on up to one distinct reply per configured search worker;
+if fewer legal replies exist, spare workers are assigned to the
+available branches. A FEN without prior move history falls back to one
+branch. All workers share the same bounded transposition table. No
+speculative bestmove is emitted before `ponderhit` or `stop`.
+
+When the real move arrives, cancel and join the speculative workers.
+On `ponderhit` or after a prediction miss (`stop` then a fresh
+`position`/`go`), transfer a completed result only when the exact board
+and complete game history match. Restart iterative deepening at the next
+depth with all normal workers; valid entries for other subtrees remain
+in the transposition table. An unanticipated move receives a fresh
+search with that cache, and a new game or configuration clears the
+speculative results. Depth/node-limited analysis does not inherit the
+speculative result. Pondering is bonus computation: its elapsed time
+never consumes the regular geometric own-clock budget. On a direct hit
+the tiny cancel/join overhead is subtracted to respect the actual
+remaining time. The configured depth cap and proved mates can still end
+search early.
+
+The evaluation formula is unchanged. No extra cores beyond `Threads`
+are used for computation. On the 4-core Pi we retain the existing
+three-core affinity and three-worker limit.
+
+Run the black-box protocol and Python-chess integration benchmark on Linux:
+
+```sh
+cargo test --locked
+cargo build --release --locked
+taskset -c 0-2 .venv/bin/python ponder_benchmark.py --wait 1.5 --ms 350
+```
+
+In a laptop pilot with three workers and 350 ms actual move allowance
+(including 20 ms reserve), 1.5 seconds of opponent time improved the
+primary predicted position from depth 6 to 7. The alternative branch
+resumed at depth 6 and completed depth 7; an unpredicted reply used the
+shared cache without a root seed. Primary/alternative/miss all returned
+in about 330–333 ms on our clock. The engine did not emit a bestmove
+before the opponent move or stop; python-chess's real ponderhit path
+also passed. This is a protocol and search-depth smoke benchmark, not
+an Elo measurement.
+
+With a longer ten-second opponent interval, the same primary position
+reached depth 8 instead of 6 and still used 331 ms on its own clock.
+The alternate branch resumed at depth 7 with 332 ms of own-clock
+thinking. The tests also cover one worker, a forced reply using all
+three workers, no early bestmove even when the depth cap is reached,
+and exact-history seed validation.
