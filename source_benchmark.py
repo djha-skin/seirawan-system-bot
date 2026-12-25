@@ -14,6 +14,7 @@ from search_benchmark import OPENINGS
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--binary",default="target/release/seirawan-system")
+    p.add_argument("--reference-binary",required=True,help="Path to v0.7.0 binary")
     p.add_argument("--nodes",type=int,default=12000)
     p.add_argument("--seconds",type=float,help="Use equal wall-clock budgets instead of node limits")
     p.add_argument("--max-plies",type=int,default=180)
@@ -22,7 +23,7 @@ def main():
     a.out.mkdir(parents=True,exist_ok=True)
     rows=[]
     openings=list(OPENINGS)+["e4 e6 d4 d5 Nc3 Nf6"]
-    with chess.engine.SimpleEngine.popen_uci([a.binary]) as old, chess.engine.SimpleEngine.popen_uci([a.binary]) as new:
+    with chess.engine.SimpleEngine.popen_uci([a.reference_binary]) as old, chess.engine.SimpleEngine.popen_uci([a.binary]) as new:
         for eng,mode in [(old,"five-elements"),(new,"seirawan")]:
             eng.configure({"Threads":1,"Hash":16,"MaxDepth":12,"Quiescence":True,
                            "OwnBook":False,"EvalMode":mode})

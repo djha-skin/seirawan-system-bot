@@ -68,11 +68,13 @@ fn score_string(r: SearchResult) -> String {
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    let mut mode = Mode::Five;
+    let mode = Mode::Seirawan;
     if args.get(1).map(String::as_str) == Some("--eval") {
-        if let Some(m) = args.get(2).and_then(|s| Mode::parse(s)) {
-            mode = m;
-        }
+        assert_eq!(
+            args.get(2).map(String::as_str),
+            Some("seirawan"),
+            "Only the Seirawan evaluator is supported for play"
+        );
     }
     if args.get(1).map(String::as_str) == Some("--score") && args.len() == 4 {
         let m = Mode::parse(&args[2]).expect("mode");
@@ -105,12 +107,6 @@ fn main() {
         );
         return;
     }
-    let default_mode = match mode {
-        Mode::Material => "material",
-        Mode::Four => "four-elements",
-        Mode::Five => "five-elements",
-        Mode::Seirawan => "seirawan",
-    };
     let mut b = Board::default();
     let mut hist = vec![b.clone()];
     let mut worker: Option<JoinHandle<()>> = None;
@@ -138,7 +134,7 @@ fn main() {
             "uci" => {
                 emit("id name Seirawan System Rust");
                 emit("id author Daniel Haskin");
-                emit(&format!("option name EvalMode type combo default {} var material var four-elements var five-elements var seirawan",default_mode));
+                emit("option name EvalMode type combo default seirawan var seirawan");
                 emit("option name OwnBook type check default false");
                 emit("option name Hash type spin default 16 min 0 max 128");
                 emit("option name Threads type spin default 1 min 1 max 64");
@@ -161,13 +157,8 @@ fn main() {
                         let val = t[v + 1..].join(" ");
                         match k.as_str() {
                             "EvalMode" => {
-                                if let Some(m) = Mode::parse(&val) {
-                                    if mode != m {
-                                        if let Some(t) = &table {
-                                            t.clear();
-                                        }
-                                    }
-                                    mode = m;
+                                if val != "seirawan" {
+                                    emit("info string Only the source-aligned Seirawan evaluator is supported");
                                 }
                             }
                             "OwnBook" => {

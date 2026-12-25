@@ -327,6 +327,10 @@ struct PositionInfo {
     values: [i32; 64],
     all: [BitBoard; 2],
     pawn_attacks: [BitBoard; 2],
+    space: [i32; 2],
+    king_force: [[i32; 2]; 2], // [participant color][king color]
+    isolated: [BitBoard; 2],
+    backward: [BitBoard; 2],
 }
 impl PositionInfo {
     fn new(b: &Board) -> Self {
@@ -335,7 +339,15 @@ impl PositionInfo {
             values: [0; 64],
             all: [BitBoard::EMPTY; 2],
             pawn_attacks: [BitBoard::EMPTY; 2],
+            space: [0; 2],
+            king_force: [[0; 2]; 2],
+            isolated: [BitBoard::EMPTY; 2],
+            backward: [BitBoard::EMPTY; 2],
         };
+        let zones = [
+            radius_two(b.king(Color::White)),
+            radius_two(b.king(Color::Black)),
+        ];
         let occupied = b.occupied();
         for c in [Color::White, Color::Black] {
             for piece in PIECES {
@@ -349,7 +361,15 @@ impl PositionInfo {
                         Piece::King => get_king_moves(s),
                     };
                     info.attacks[s as usize] = a;
-                    info.values[s as usize] = SEIRAWAN_VALUES[piece as usize];
+                    let value = SEIRAWAN_VALUES[piece as usize];
+                    info.values[s as usize] = value;
+                    let reach = a | s.bitboard();
+                    info.space[c as usize] += pop(a & enemy_half(c));
+                    // King value is zero here (mate is scored by search).
+                    info.king_force[c as usize][0] +=
+                        value * (!(reach & zones[0]).is_empty()) as i32;
+                    info.king_force[c as usize][1] +=
+                        value * (!(reach & zones[1]).is_empty()) as i32;
                     info.all[c as usize] |= a;
                     if piece == Piece::Pawn {
                         info.pawn_attacks[c as usize] |= a;
@@ -357,13 +377,20 @@ impl PositionInfo {
                 }
             }
         }
+        for c in [Color::White, Color::Black] {
+            let pawns = b.colored_pieces(c, Piece::Pawn);
+            for p in pawns {
+                if (pawns & adjacent(p.file() as usize)).is_empty() {
+                    info.isolated[c as usize] |= p.bitboard();
+                } else if backward_pawn(b, &info, c, p) {
+                    info.backward[c as usize] |= p.bitboard();
+                }
+            }
+        }
         info
     }
-    fn raw_space(&self, b: &Board, c: Color) -> i32 {
-        b.colors(c)
-            .into_iter()
-            .map(|s| pop(self.attacks[s as usize] & enemy_half(c)))
-            .sum()
+    fn raw_space(&self, _b: &Board, c: Color) -> i32 {
+        self.space[c as usize]
     }
 }
 pub fn seirawan_space_count(b: &Board, c: Color) -> i32 {
@@ -396,9 +423,8 @@ fn radius_two(s: Square) -> BitBoard {
 fn local_force(b: &Board, info: &PositionInfo, c: Color, area: BitBoard) -> i32 {
     let mut value = 0;
     for s in b.colors(c) & !b.colored_pieces(c, Piece::King) {
-        if !(info.attacks[s as usize] & area).is_empty() || area.has(s) {
-            value += info.values[s as usize];
-        }
+        let reach = info.attacks[s as usize] | s.bitboard();
+        value += info.values[s as usize] * (!(reach & area).is_empty()) as i32;
     }
     value
 }
@@ -407,8 +433,8 @@ fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     if phase == 0 {
         return 0;
     }
-    let area = radius_two(b.king(!c));
-    let advantage = local_force(b, info, c, area) - local_force(b, info, !c, area);
+    let enemy = (!c) as usize;
+    let advantage = info.king_force[c as usize][enemy] - info.king_force[enemy][enemy];
     // A deliberately bounded positional premium. No claim these weights
     // are Seirawan's; the qualitative distinction comes from Force ch. 2.
     (advantage.max(0) / 20).min(80) * phase / 12
@@ -416,18 +442,11 @@ fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
 /// A second local-force application: a structural target outside the king
 /// sector. Score only the strongest reachable weakness, not a sum over pawns.
 fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
-    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    let enemy = (!c) as usize;
     let king_area = radius_two(b.king(!c));
-    enemy
+    ((info.isolated[enemy] | info.backward[enemy]) & !king_area)
         .into_iter()
         .filter_map(|p| {
-            if king_area.has(p) {
-                return None;
-            }
-            let isolated = (enemy & adjacent(p.file() as usize)).is_empty();
-            if !isolated && !backward_pawn(b, info, !c, p) {
-                return None;
-            }
             let area = get_king_moves(p) | p.bitboard();
             if (info.all[c as usize] & area).is_empty() {
                 return None;
@@ -525,14 +544,37 @@ fn advancement(s: Square, c: Color) -> i32 {
         7 - r
     }
 }
+const fn passer_masks() -> [[BitBoard; 64]; 2] {
+    let mut masks = [[BitBoard::EMPTY; 64]; 2];
+    let mut s = 0;
+    while s < 64 {
+        let file = s % 8;
+        let rank = s / 8;
+        let mut t = 0;
+        while t < 64 {
+            let f = t % 8;
+            let r = t / 8;
+            if f + 1 >= file && f <= file + 1 {
+                if r > rank {
+                    masks[Color::White as usize][s].0 |= 1u64 << t;
+                }
+                if r < rank {
+                    masks[Color::Black as usize][s].0 |= 1u64 << t;
+                }
+            }
+            t += 1;
+        }
+        s += 1;
+    }
+    masks
+}
+const PASSER_MASKS: [[BitBoard; 64]; 2] = passer_masks();
 fn passed_pawns(b: &Board, c: Color) -> BitBoard {
     let pawns = b.colored_pieces(c, Piece::Pawn);
     let enemy = b.colored_pieces(!c, Piece::Pawn);
     let mut result = BitBoard::EMPTY;
     for s in pawns {
-        let f = s.file() as usize;
-        if (enemy & forward_squares(c, s.rank() as usize) & (file_mask(f) | adjacent(f))).is_empty()
-        {
+        if (enemy & PASSER_MASKS[c as usize][s as usize]).is_empty() {
             result |= s.bitboard();
         }
     }
@@ -596,14 +638,14 @@ fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, passers: BitBoard) ->
     s -= 5 * (islands - 1i32).max(0);
     for p in own {
         let f = p.file() as usize;
-        let isolated = (own & adjacent(f)).is_empty();
+        let isolated = info.isolated[c as usize].has(p);
         if isolated {
             s -= 12;
         }
         if !(get_pawn_attacks(p, !c) & own).is_empty() {
             s += 6;
         }
-        let backward = !isolated && backward_pawn(b, info, c, p);
+        let backward = info.backward[c as usize].has(p);
         if backward && !passers.has(p) {
             s -= 12;
         }
@@ -873,4 +915,102 @@ pub fn insufficient(b: &Board) -> bool {
         return true;
     }
     knights.is_empty() && ((bishops.0 & DARK) == 0 || (bishops.0 & !DARK) == 0)
+}
+
+#[cfg(test)]
+mod profile_benchmark {
+    use super::*;
+    #[test]
+    #[ignore = "explicit CPU microbenchmark"]
+    fn profile_terms() {
+        use std::{hint::black_box, time::Instant};
+        let boards: Vec<Board> = include_str!("../tests/reference.tsv")
+            .lines()
+            .map(|l| l.split('\t').next().unwrap().parse().unwrap())
+            .collect();
+        let info: Vec<_> = boards.iter().map(PositionInfo::new).collect();
+        let passes: Vec<_> = boards
+            .iter()
+            .map(|b| [passed_pawns(b, Color::White), passed_pawns(b, Color::Black)])
+            .collect();
+        let n = boards.len();
+        let reps = 500;
+        let run = |name: &str, f: &dyn Fn(usize) -> i32| {
+            let start = Instant::now();
+            let mut check = 0i64;
+            for _ in 0..reps {
+                for i in 0..n {
+                    check += black_box(f(black_box(i))) as i64;
+                }
+            }
+            println!(
+                "{name:24} {:8.1} ns/position checksum {}",
+                start.elapsed().as_nanos() as f64 / (n * reps) as f64,
+                check
+            );
+        };
+        run("full legacy", &|i| {
+            relative_terms(&boards[i], Color::White).sum()
+        });
+        run("full aligned", &|i| {
+            seirawan_terms(&boards[i], Color::White).sum()
+        });
+        run("attack preprocessing", &|i| {
+            let t = black_box(PositionInfo::new(&boards[i]));
+            pop(t.all[0]) + pop(t.all[1])
+        });
+        run("material + phase", &|i| {
+            let b = &boards[i];
+            seirawan_material(b, Color::White)
+                + seirawan_material(b, Color::Black)
+                + phase_of(b, Color::White)
+                + phase_of(b, Color::Black)
+        });
+        run("king sector", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            king_sector_advantage(b, t, Color::White) + king_sector_advantage(b, t, Color::Black)
+        });
+        run("weak target force", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            weak_target_force(b, t, Color::White) + weak_target_force(b, t, Color::Black)
+        });
+        run("effective development", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            effective_development(b, t, Color::White)
+                + effective_development(b, t, Color::Black)
+                + central_locks(b)
+        });
+        run("raw space + rook file", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            t.raw_space(b, Color::White)
+                + t.raw_space(b, Color::Black)
+                + rook_file_activity(b, t, Color::White)
+                + rook_file_activity(b, t, Color::Black)
+        });
+        run("passed pawn detection", &|i| {
+            let b = &boards[i];
+            pop(passed_pawns(b, Color::White)) + pop(passed_pawns(b, Color::Black))
+        });
+        run("refined pawns", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            refined_pawns(b, t, Color::White, passes[i][0])
+                + refined_pawns(b, t, Color::Black, passes[i][1])
+        });
+        run("pawn race", &|i| {
+            let b = &boards[i];
+            free_pawn_race(b, Color::White, passes[i][0])
+                + free_pawn_race(b, Color::Black, passes[i][1])
+        });
+        run("king position", &|i| {
+            let b = &boards[i];
+            let t = &info[i];
+            king_position(b, t, Color::White, passes[i][0], passes[i][1])
+                + king_position(b, t, Color::Black, passes[i][1], passes[i][0])
+        });
+    }
 }

@@ -23,11 +23,24 @@ before handing play back to the positional search.
 
 The Python reference uses python-chess for legal move generation; the Rust
 production engine uses the pinned MIT-licensed cozy-chess 0.3.4 crate.
-Older evaluation modes remain available as reproducible experimental controls.
+The Rust engine plays exclusively with the source-aligned Seirawan evaluation.
+Historical evaluation code is retained only for diagnostic comparisons and
+regression fixtures, not as a selectable UCI play mode.
 
-The **material** mode counts pieces. The **four-elements** mode adds phase-scaled development and castling as time proxies, influence in the opponent's half as space, and simple pawn islands, doubled and isolated pawns, connected pawns and passed pawn bonuses. These numerical weights are our own initial implementation, not values asserted by the book. Inspect `terms(board,color)` to understand any score. All weights are in centipawns.
+The historical Python **material** mode counts pieces. Its **four-elements** mode adds phase-scaled development and castling as time proxies, influence in the opponent's half as space, and simple pawn islands, doubled and isolated pawns, connected pawns and passed pawn bonuses. These numerical weights are our own initial implementation, not values asserted by the book. Inspect `terms(board,color)` to understand any score. All weights are in centipawns.
 
-## Run and test
+## Run and test (current Rust engine)
+```sh
+cargo test --locked
+cargo build --release --locked
+./target/release/seirawan-system  # UCI protocol, Seirawan evaluation
+```
+
+The only UCI evaluation choice is `seirawan` (the default). The following
+Python experiments and the versioned sections below document historical
+development; use the corresponding release binary for their comparisons.
+
+### Historical Python reference
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
@@ -245,14 +258,15 @@ first searched move received a 12.718-second ceiling, and the next received
 12.387 seconds from the same anchor. The search was capped at depth one for
 this fast protocol test, not as a measure of production playing strength.
 
-## v0.8.0 candidate: source-aligned evaluation (`EvalMode=seirawan`)
+## v0.8.0: source-aligned evaluation (`EvalMode=seirawan`)
 
-This candidate adds more of the source material without altering search, book,
-clock, or the legacy `five-elements` evaluation. It is Rust-native; the
-Python reference and original golden fixtures continue to cover the three
-previous evaluation modes. The new terms are also checked for antisymmetry
-across the 1,164 reference positions. Set `EvalMode=seirawan` explicitly to
-experiment; existing installations retain their previous default.
+The source-aligned evaluator is the engine's sole UCI play mode. It adds
+more of the source material without altering search, book or clock behavior.
+For Lichess bridge configurations, change any old `EvalMode: five-elements`
+to `EvalMode: seirawan` (or omit it to use the default). The old Python
+reference and original golden fixtures are retained to audit historical
+behavior, and the new evaluator has independent exact-score fixtures.
+All five new terms are checked for antisymmetry on 1,164 reference positions.
 
 | Element | Source-grounded idea | Implementation and limits |
 | --- | --- | --- |
@@ -289,7 +303,7 @@ comparison with equal node budgets and no book influence:
 ```sh
 cargo test --locked
 cargo build --release --locked
-.venv/bin/python source_benchmark.py --nodes 12000 --max-plies 180 --out results/source-audit
+.venv/bin/python source_benchmark.py --reference-binary /path/to/v0.7.0/seirawan-system --nodes 12000 --max-plies 180 --out results/source-audit
 ```
 
 The benchmark uses one search worker, matching hash and quiescence settings,
@@ -309,7 +323,7 @@ search worker per engine, the six opening pairs (colors reversed) gave:
 | 12,000 nodes per move | 5 | 1 | 6 | 0 |
 | 50 ms UCI movetime per move | 3 | 5 | 3 | 1 |
 
-At equal nodes, the optimized candidate's total engine-call time was 8.28 s
+Before the later CPU-profiling pass, at equal nodes the candidate's total engine-call time was 8.28 s
 versus 6.28 s for the old evaluator in the same games (about 32% more);
 the initial implementation took 9.34 s versus 6.30 s. The optimized
 version retained the exact same game results and move counts in the paired
@@ -318,13 +332,58 @@ at the 180-ply ceiling was not scored. These short, low-budget games are
 not evidence of increased Elo, nor a Pi-depth measurement.
 
 ```sh
-.venv/bin/python source_benchmark.py --seconds 0.05 --max-plies 180 --out results/source-audit-time
+.venv/bin/python source_benchmark.py --reference-binary /path/to/v0.7.0/seirawan-system --seconds 0.05 --max-plies 180 --out results/source-audit-time
 ```
 
 The published material and space calculations are deterministic test
 fixtures. In addition, 19 Rust unit tests cover source-inspired judgments,
 including useful minor deployment, local force, backward pawns, clear
 pawn races and king activity, and the 1,164-position integration test
-verifies the old evaluator and the new term antisymmetry. These are
+verifies the historical evaluator, exact frozen source-aligned term scores,
+and new term antisymmetry. These are
 regression checks of intended behavior, not a claim that the proposed
 mathematical weights reproduce every judgment in the books.
+
+
+### CPU profile and semantics-preserving optimization
+
+The profile uses 1,164 legal reference positions, a single pinned laptop CPU
+core, and repeated batched evaluations. On the original source-aligned
+implementation the most expensive individual groups were refined pawn
+structure (192 ns/position), king-sector local force (177 ns), and local
+force at weak pawns (171 ns). Component timings use precomputed inputs for
+individual functions and should not be interpreted as additive sampling
+percentages for the entire search.
+
+The optimization computes both king-sector concentrations and raw space while
+generating each attack map, caches isolated/backward pawn flags for both
+structural and local-force evaluations, and precomputes the 128 passed-pawn
+masks. Local target force avoids an unpredictable branch per participant.
+No rules, weights or normalization changed. In the same profiling harness,
+the complete evaluator fell from 1,088 to 794 ns/position (27% less time).
+The historical evaluator measured 499–511 ns/position; this is a more nuanced
+assessment, so its remaining cost is expected. The test compares all five
+term scores on every reference position against the frozen pre-optimization
+implementation, not merely their sums.
+
+Run the component profile (optimized release build):
+
+```sh
+cargo test --release --locked --lib profile_terms -- --ignored --nocapture
+```
+
+Compare complete depth-limited UCI search CPU work on Linux with the saved
+pre-optimization source-aligned binary:
+
+```sh
+.venv/bin/python profile_search.py --before /path/to/pre-optimization/seirawan-system --depth 6 --repeats 3 --out results/profile-search.json
+```
+
+In three alternating-order fixed-depth-six trials on seven positions, both
+binaries visited exactly 3,822,274 nodes, with identical scores, chosen
+moves and completed depths. Median engine CPU time fell from 5.87 to 5.19
+seconds (11.6% less), and elapsed search time from 5.90 to 5.23 seconds.
+In a separate single-run matched one-second test, one of seven positions
+gained a ply and none lost depth (7,6,5,5,5,6,12 → 7,7,5,5,5,6,12).
+Nodes at the last completed iteration rose from 1,881,880 to 2,259,854.
+These are laptop CPU measurements, not a Raspberry Pi or Elo claim.

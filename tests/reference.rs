@@ -6,7 +6,10 @@ use seirawan_system::{
 #[test]
 fn python_reference_positions() {
     let mut n = 0;
-    for line in include_str!("reference.tsv").lines() {
+    for (line, frozen) in include_str!("reference.tsv")
+        .lines()
+        .zip(include_str!("source-aligned.tsv").lines())
+    {
         let parts: Vec<_> = line.split('\t').collect();
         assert_eq!(parts.len(), 4);
         let b: Board = parts[0]
@@ -20,6 +23,13 @@ fn python_reference_positions() {
         .concat();
         assert_eq!(actual, expected, "{}: terms", parts[0]);
         let aligned_white = eval::seirawan_terms(&b, Color::White).values();
+        let expected_aligned: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
+        assert_eq!(
+            aligned_white.as_slice(),
+            expected_aligned.as_slice(),
+            "{}: frozen source-aligned scores",
+            parts[0]
+        );
         let aligned_black = eval::seirawan_terms(&b, Color::Black).values();
         assert_eq!(
             aligned_white,
@@ -44,5 +54,7 @@ fn python_reference_positions() {
         "Verified {} Python-reference positions, per-term scores, and legal moves",
         n
     );
+    assert_eq!(n, include_str!("reference.tsv").lines().count());
+    assert_eq!(n, include_str!("source-aligned.tsv").lines().count());
     assert!(n >= 1000);
 }
