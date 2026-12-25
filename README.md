@@ -452,3 +452,76 @@ The alternate branch resumed at depth 7 with 332 ms of own-clock
 thinking. The tests also cover one worker, a forced reply using all
 three workers, no early bestmove even when the depth cap is reached,
 and exact-history seed validation.
+
+
+## v0.10.0 search and pawn-fact reuse (candidate)
+
+No changes to the five evaluation categories, centipawn weights, move-clock
+allocation, book, or pondering protocol.
+
+- **Principal variation search (PVS).** Interior nodes and the serial root
+  search the first move with the normal alpha–beta window. Later moves
+  get a null-window probe; a fail-high that does not already prove a cutoff
+  is repeated at the original full window. This is an exact search
+  optimization, not reduced-depth speculation. Parallel root tie handling
+  is unchanged. A regression compares PVS and full-window fallback scores
+  at the same completed depths with one and three workers.
+- **Pawn-fact cache.** Each worker has a lazy 4,096-entry direct-mapped cache
+  keyed by both exact coloured pawn bitboards. Pawn attacks, passed and
+  leading passed pawns, isolation/backward status, support, doubled/island
+  counts, and fixed passer bonuses are reusable until a pawn moves or is
+  captured. The complete key is checked after hashing. Piece pressure,
+  blocked advancement, mobile wing majority, king/rook activity, all
+  current attacks, and phase are recomputed at every evaluated position.
+  Frozen per-term values from all 1,164 legal positions are tested through
+  the cache, including a same-pawns/same-material, different-piece-pressure
+  regression. Material counting already uses cheap population counts;
+  no separate material hash or approximation has been added.
+
+### Local benchmarks and an experiment not included
+
+All timings below were on the personal x86-64 laptop, using UCI and
+Linux CPU accounting, pinned to CPU 2 for fixed-depth serial runs or
+CPUs 0–2 for three-worker matched-clock runs. They are not Pi or Elo
+measurements. The eleven fixed-depth positions include five opening
+positions, an additional French position, a pawn ending and four tactical
+fixtures; two are solved/forced before the requested depth cap.
+
+- PVS alone: depth five, 11 positions × 2 repeats. All completed scores
+  matched; nodes 651,923 → 559,220; median CPU 0.825 → 0.715 seconds.
+  In a separate 800 ms three-worker comparison, one of seven positions
+  gained one ply in both repeats and none lost a ply.
+- Pawns alone, layered on PVS: depth six, 11 positions × 2 repeats. All
+  scores, moves and node counts matched (3,155,558 nodes); median CPU
+  4.48 → 4.03 seconds. At 800 ms with three workers all completed depths
+  matched.
+- Combined against v0.9.0: depth six, 11 positions × 2 repeats. Completed
+  scores and depths matched for all 22 comparisons. Nodes
+  4,122,540 → 3,155,558 (-23.5%), median CPU 5.70 → 4.065 seconds
+  (-28.7%), median elapsed 5.735 → 4.100 seconds (-28.5%).
+  At 1.5 seconds with three workers, the median completed depth rose
+  from 6 to 7; one position gained a ply in both repeats and a second
+  gained a ply in one repeat, with no losses. Median nodes at last
+  completed iteration increased 5.46M → 6.78M (+24.2%).
+
+A conservative late-move-reduction (LMR) experiment reduced one ply for
+late non-pawn quiet moves only in null-window nodes at depth ≥4. It
+excluded checks, captures, promotions, killers, mate windows and
+sparse endings and re-searched reduced fail-highs at full depth.
+At depth six it saved 22.5% nodes and 27.5% CPU compared with PVS,
+but changed one of eleven exact scores (+1 centipawn and a different
+bishop move in the Sicilian). In two matched 800 ms trials it gained
+no completed plies. LMR is inherently selective: these pilot results
+do not justify enabling it by default, so the candidate leaves it out.
+
+Reproduce the combined measurements using an archived v0.9.0 binary and
+a release build of the candidate:
+
+```sh
+taskset -c 2 .venv/bin/python optimization_benchmark.py \
+  --before /path/to/v0.9.0/seirawan-system --depth 6 --repeats 2 --tactical --exact \
+  --out results/search-optimization/final-fixed.json
+taskset -c 0-2 .venv/bin/python optimization_benchmark.py \
+  --before /path/to/v0.9.0/seirawan-system --seconds 1.5 --threads 3 --repeats 2 \
+  --out results/search-optimization/final-timed.json
+```

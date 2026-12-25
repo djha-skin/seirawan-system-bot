@@ -1,5 +1,5 @@
 //! Iterative deepening negamax with the same move ordering and bounded quiescence as Python.
-use crate::eval::{evaluate, insufficient, Mode, VALUES};
+use crate::eval::{evaluate, insufficient, Mode, PawnCache, VALUES};
 use crate::tt::{Bound, Entry, Key, Table};
 use cozy_chess::util::display_uci_move;
 use cozy_chess::{Board, Color, Move, Piece};
@@ -139,6 +139,7 @@ pub struct Search {
     generation: u32,
     seed: Option<SearchResult>,
     eval_cache: HashMap<[u64; 9], i32>,
+    pawn_cache: PawnCache,
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
     history: HashMap<(Color, Move), i32>,
@@ -174,6 +175,7 @@ impl Search {
             generation: 0,
             seed: None,
             eval_cache: HashMap::new(),
+            pawn_cache: PawnCache::default(),
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
             history: HashMap::new(),
@@ -263,7 +265,11 @@ impl Search {
         if let Some(&v) = self.eval_cache.get(&key) {
             return v;
         }
-        let v = evaluate(b, self.mode);
+        let v = if self.mode == Mode::Seirawan {
+            self.pawn_cache.evaluate(b)
+        } else {
+            evaluate(b, self.mode)
+        };
         if self.eval_cache.len() < CACHE_LIMIT {
             self.eval_cache.insert(key, v);
         }

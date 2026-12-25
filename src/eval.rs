@@ -322,6 +322,119 @@ pub fn seirawan_material(b: &Board, c: Color) -> i32 {
         .sum()
 }
 
+/// Facts determined entirely by the two coloured pawn bitboards. No
+/// king, piece occupancy, phase, move rights, or attack pressure is cached.
+#[derive(Clone, Copy)]
+struct PawnFacts {
+    key: [u64; 2],
+    attacks: [BitBoard; 2],
+    isolated: [BitBoard; 2],
+    backward: [BitBoard; 2],
+    passers: [BitBoard; 2],
+    leading: [BitBoard; 2],
+    base: [i32; 2],
+}
+impl PawnFacts {
+    fn key(b: &Board) -> [u64; 2] {
+        [
+            b.colored_pieces(Color::White, Piece::Pawn).0,
+            b.colored_pieces(Color::Black, Piece::Pawn).0,
+        ]
+    }
+    fn new(b: &Board) -> Self {
+        let key = Self::key(b);
+        let mut facts = Self {
+            key,
+            attacks: [
+                BitBoard(((key[0] & !file_mask(0).0) << 7) | ((key[0] & !file_mask(7).0) << 9)),
+                BitBoard(((key[1] & !file_mask(0).0) >> 9) | ((key[1] & !file_mask(7).0) >> 7)),
+            ],
+            isolated: [BitBoard::EMPTY; 2],
+            backward: [BitBoard::EMPTY; 2],
+            passers: [BitBoard::EMPTY; 2],
+            leading: [BitBoard::EMPTY; 2],
+            base: [0; 2],
+        };
+        for c in [Color::White, Color::Black] {
+            let i = c as usize;
+            let own = BitBoard(key[i]);
+            let passers = passed_pawns(b, c);
+            facts.passers[i] = passers;
+            let mut islands = 0i32;
+            let mut previous = false;
+            let mut score = 0;
+            for f in 0..8 {
+                let n = pop(own & file_mask(f));
+                score -= 14 * (n - 1).max(0);
+                if n > 0 && !previous {
+                    islands += 1;
+                }
+                previous = n > 0;
+            }
+            score -= 5 * (islands - 1).max(0);
+            for p in own {
+                let f = p.file() as usize;
+                if (own & adjacent(f)).is_empty() {
+                    facts.isolated[i] |= p.bitboard();
+                    score -= 12;
+                } else if backward_pawn_attacks(b, &facts.attacks, c, p) {
+                    facts.backward[i] |= p.bitboard();
+                    if !passers.has(p) {
+                        score -= 12;
+                    }
+                }
+                if !(get_pawn_attacks(p, !c) & own).is_empty() {
+                    score += 6;
+                }
+                if passers.has(p)
+                    && (own & file_mask(f) & forward_squares(c, p.rank() as usize)).is_empty()
+                {
+                    facts.leading[i] |= p.bitboard();
+                    let a = advancement(p, c);
+                    score += 10 + 3 * a * a;
+                    if (passers & adjacent(f))
+                        .into_iter()
+                        .any(|q| (advancement(q, c) - a).abs() <= 1)
+                    {
+                        score += 8;
+                    }
+                }
+            }
+            facts.base[i] = score;
+        }
+        facts
+    }
+}
+/// Small direct-mapped per-search-worker cache with complete key validation.
+#[derive(Default)]
+pub(crate) struct PawnCache {
+    entries: Vec<Option<PawnFacts>>,
+}
+impl PawnCache {
+    fn get(&mut self, b: &Board) -> PawnFacts {
+        const SIZE: usize = 1 << 12;
+        if self.entries.is_empty() {
+            self.entries.resize(SIZE, None);
+        }
+        let key = PawnFacts::key(b);
+        let mut h = key[0] ^ key[1].rotate_left(23);
+        h ^= h >> 30;
+        h = h.wrapping_mul(0xbf58476d1ce4e5b9);
+        h ^= h >> 27;
+        h = h.wrapping_mul(0x94d049bb133111eb);
+        let slot = &mut self.entries[(h ^ (h >> 31)) as usize & (SIZE - 1)];
+        if let Some(entry) = slot.filter(|e| e.key == key) {
+            return entry;
+        }
+        let facts = PawnFacts::new(b);
+        *slot = Some(facts);
+        facts
+    }
+    pub(crate) fn evaluate(&mut self, b: &Board) -> i32 {
+        let facts = self.get(b);
+        seirawan_terms_with_pawns(b, b.side_to_move(), facts).sum()
+    }
+}
 struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
@@ -331,18 +444,23 @@ struct PositionInfo {
     king_force: [[i32; 2]; 2], // [participant color][king color]
     isolated: [BitBoard; 2],
     backward: [BitBoard; 2],
+    pawn_facts: PawnFacts,
 }
 impl PositionInfo {
     fn new(b: &Board) -> Self {
+        Self::with_pawns(b, PawnFacts::new(b))
+    }
+    fn with_pawns(b: &Board, pawn_facts: PawnFacts) -> Self {
         let mut info = Self {
             attacks: [BitBoard::EMPTY; 64],
             values: [0; 64],
             all: [BitBoard::EMPTY; 2],
-            pawn_attacks: [BitBoard::EMPTY; 2],
+            pawn_attacks: pawn_facts.attacks,
             space: [0; 2],
             king_force: [[0; 2]; 2],
-            isolated: [BitBoard::EMPTY; 2],
-            backward: [BitBoard::EMPTY; 2],
+            isolated: pawn_facts.isolated,
+            backward: pawn_facts.backward,
+            pawn_facts,
         };
         let zones = [
             radius_two(b.king(Color::White)),
@@ -371,19 +489,6 @@ impl PositionInfo {
                     info.king_force[c as usize][1] +=
                         value * (!(reach & zones[1]).is_empty()) as i32;
                     info.all[c as usize] |= a;
-                    if piece == Piece::Pawn {
-                        info.pawn_attacks[c as usize] |= a;
-                    }
-                }
-            }
-        }
-        for c in [Color::White, Color::Black] {
-            let pawns = b.colored_pieces(c, Piece::Pawn);
-            for p in pawns {
-                if (pawns & adjacent(p.file() as usize)).is_empty() {
-                    info.isolated[c as usize] |= p.bitboard();
-                } else if backward_pawn(b, &info, c, p) {
-                    info.backward[c as usize] |= p.bitboard();
                 }
             }
         }
@@ -582,14 +687,18 @@ fn passed_pawns(b: &Board, c: Color) -> BitBoard {
 }
 /// A pawn that lags behind neighboring friendly pawns and cannot advance
 /// safely against the opponent's pawn control. Isolated pawns are separate.
+#[cfg(test)]
 fn backward_pawn(b: &Board, info: &PositionInfo, c: Color, s: Square) -> bool {
+    backward_pawn_attacks(b, &info.pawn_attacks, c, s)
+}
+fn backward_pawn_attacks(b: &Board, pawn_attacks: &[BitBoard; 2], c: Color, s: Square) -> bool {
     let own = b.colored_pieces(c, Piece::Pawn);
     let neighbors = own & adjacent(s.file() as usize);
     if neighbors.is_empty() || !(neighbors & !forward_squares(c, s.rank() as usize)).is_empty() {
         return false;
     }
     ahead(s, c).is_some_and(|next| {
-        info.pawn_attacks[(!c) as usize].has(next) && !info.pawn_attacks[c as usize].has(next)
+        pawn_attacks[(!c) as usize].has(next) && !pawn_attacks[c as usize].has(next)
     })
 }
 fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
@@ -619,69 +728,30 @@ fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
     }
     s * scale / 12
 }
-fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, passers: BitBoard) -> i32 {
-    let own = b.colored_pieces(c, Piece::Pawn);
+fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, _passers: BitBoard) -> i32 {
+    let i = c as usize;
     let enemy = b.colored_pieces(!c, Piece::Pawn);
-    // The existing baseline's islands/doubled/support/isolated calculation
-    // is fused with the new structural terms; use the precomputed passers.
-    let mut s = 0;
-    let mut islands = 0;
-    let mut prev = false;
-    for f in 0..8 {
-        let n = pop(own & file_mask(f));
-        s -= 14 * (n - 1).max(0);
-        if n > 0 && !prev {
-            islands += 1;
+    let weaknesses = info.isolated[i] | info.backward[i];
+    let mut s = info.pawn_facts.base[i];
+    // Piece pressure and blocked advance depend on the current board,
+    // not merely the two pawn bitboards, so always recompute them.
+    s -= 6 * pop(weaknesses & info.all[(!c) as usize]);
+    let rooks = b.colored_pieces(!c, Piece::Rook);
+    for p in weaknesses {
+        let file = file_mask(p.file() as usize);
+        if (enemy & file).is_empty() && !(rooks & file).is_empty() {
+            s -= 6;
         }
-        prev = n > 0;
     }
-    s -= 5 * (islands - 1i32).max(0);
-    for p in own {
-        let f = p.file() as usize;
-        let isolated = info.isolated[c as usize].has(p);
-        if isolated {
-            s -= 12;
-        }
-        if !(get_pawn_attacks(p, !c) & own).is_empty() {
-            s += 6;
-        }
-        let backward = info.backward[c as usize].has(p);
-        if backward && !passers.has(p) {
-            s -= 12;
-        }
-        // An isolated/backward pawn is more consequential when actually
-        // under attack or in reach of enemy heavy pieces on a half-open file.
-        if isolated || backward {
-            if info.all[(!c) as usize].has(p) {
-                s -= 6;
-            }
-            if (enemy & file_mask(f)).is_empty()
-                && !(b.colored_pieces(!c, Piece::Rook) & file_mask(f)).is_empty()
-            {
-                s -= 6;
-            }
-        }
-        if passers.has(p) {
+    for p in info.pawn_facts.leading[i] {
+        if ahead(p, c).is_some_and(|n| b.colors(!c).has(n)) {
             let a = advancement(p, c);
-            let bonus = 10 + 3 * a * a;
-            if !(own & file_mask(f) & forward_squares(c, p.rank() as usize)).is_empty() {
-                // Doubled passers cannot race independently.
-                continue;
-            }
-            s += bonus;
-            if ahead(p, c).is_some_and(|n| b.colors(!c).has(n)) {
-                s -= bonus / 2;
-            }
-            if (passers & adjacent(f))
-                .into_iter()
-                .any(|q| (advancement(q, c) - a).abs() <= 1)
-            {
-                s += 8;
-            }
+            s -= (10 + 3 * a * a) / 2;
         }
     }
     s + pawn_wing_majority(b, c)
 }
+
 fn distance(a: Square, b: Square) -> i32 {
     (a.file() as i32 - b.file() as i32)
         .abs()
@@ -776,15 +846,18 @@ fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy:
 /// only terms. All contextual weights are explicit engineering hypotheses,
 /// not a numerical evaluation function authored by Seirawan.
 pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
-    let info = PositionInfo::new(b);
+    seirawan_terms_with_pawns(b, c, PawnFacts::new(b))
+}
+fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Terms {
+    let info = PositionInfo::with_pawns(b, pawn_facts);
     let own = seirawan_material(b, c);
     let enemy = seirawan_material(b, !c);
     let delta = own - enemy;
     let phase = phase_of(b, c) + phase_of(b, !c);
     let space = info.raw_space(b, c);
     let other_space = info.raw_space(b, !c);
-    let passers = passed_pawns(b, c);
-    let other_passers = passed_pawns(b, !c);
+    let passers = pawn_facts.passers[c as usize];
+    let other_passers = pawn_facts.passers[(!c) as usize];
     // A small move-right premium, more relevant when the center isn't locked.
     // It vanishes in pure pawn endings, where opposition may reverse its value.
     let tempo = (5 - central_locks(b)) * phase / 24;
@@ -815,6 +888,37 @@ pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
 #[cfg(test)]
 mod source_tests {
     use super::*;
+    #[test]
+    fn cached_pawn_facts_preserve_frozen_scores() {
+        let mut cache = PawnCache::default();
+        for (line, frozen) in include_str!("../tests/reference.tsv")
+            .lines()
+            .zip(include_str!("../tests/source-aligned.tsv").lines())
+        {
+            let board: Board = line.split('\t').next().unwrap().parse().unwrap();
+            let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
+            assert_eq!(
+                seirawan_terms_with_pawns(&board, Color::White, cache.get(&board))
+                    .values()
+                    .as_slice(),
+                expected.as_slice(),
+                "{board}"
+            );
+        }
+        // Same pawn key and material, but the rook on d2 attacks a weak
+        // pawn that the rook on a2 does not. Dynamic pressure is not cached.
+        let quiet: Board = "4k3/8/8/3p4/8/3P4/r7/4K3 w - - 0 1".parse().unwrap();
+        let pressure: Board = "4k3/8/8/3p4/8/3P4/3r4/4K3 w - - 0 1".parse().unwrap();
+        let quiet_terms = seirawan_terms_with_pawns(&quiet, Color::White, cache.get(&quiet));
+        let pressure_terms =
+            seirawan_terms_with_pawns(&pressure, Color::White, cache.get(&pressure));
+        assert_eq!(quiet_terms, seirawan_terms(&quiet, Color::White));
+        assert_eq!(pressure_terms, seirawan_terms(&pressure, Color::White));
+        assert_eq!(
+            pressure_terms.pawn_structure,
+            quiet_terms.pawn_structure - 6
+        );
+    }
     #[test]
     fn published_force_values() {
         let b: Board = "7k/ppp5/8/8/8/2N5/8/K7 w - - 0 1".parse().unwrap();
