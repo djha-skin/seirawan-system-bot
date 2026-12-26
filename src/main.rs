@@ -255,6 +255,8 @@ fn main() {
     let mut opening_clock = DeferredClock::default();
     let game_clock = Arc::new(Mutex::new(GameClock::default()));
     let mut adaptive_enabled = false;
+    let mut lmr = cfg!(feature = "lmr-experiment");
+    let mut aspiration = cfg!(feature = "aspiration-experiment");
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -283,7 +285,10 @@ fn main() {
         }
         match t[0] {
             "uci" => {
-                emit("id name Seirawan System Rust");
+                emit(concat!(
+                    "id name Seirawan System Rust ",
+                    env!("CARGO_PKG_VERSION")
+                ));
                 emit("id author Daniel Haskin");
                 emit("option name EvalMode type combo default seirawan var seirawan");
                 emit("option name Ponder type check default false");
@@ -292,6 +297,14 @@ fn main() {
                 emit("option name Threads type spin default 1 min 1 max 64");
                 emit("option name MaxDepth type spin default 12 min 1 max 24");
                 emit("option name Quiescence type check default true");
+                emit(&format!(
+                    "option name LateMoveReductions type check default {}",
+                    cfg!(feature = "lmr-experiment")
+                ));
+                emit(&format!(
+                    "option name AspirationWindows type check default {}",
+                    cfg!(feature = "aspiration-experiment")
+                ));
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
                 emit("option name AdaptiveTime type check default false");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
@@ -328,6 +341,24 @@ fn main() {
                                         game_clock.lock().unwrap().reset();
                                     }
                                     adaptive_enabled = enable;
+                                }
+                            }
+                            "LateMoveReductions" | "AspirationWindows" => {
+                                if val == "true" || val == "false" {
+                                    let enabled = val == "true";
+                                    let option = if k == "LateMoveReductions" {
+                                        &mut lmr
+                                    } else {
+                                        &mut aspiration
+                                    };
+                                    if *option != enabled {
+                                        *option = enabled;
+                                        // Earlier bounds and ponder seeds may
+                                        // reflect a different selective policy.
+                                        if let Some(t) = &table {
+                                            t.clear();
+                                        }
+                                    }
                                 }
                             }
                             "OwnBook" => {
@@ -455,6 +486,7 @@ fn main() {
                         depth,
                         threads,
                         q,
+                        (lmr, aspiration),
                         table.clone(),
                     ));
                     continue;
@@ -613,6 +645,7 @@ fn main() {
                 worker = Some(thread::spawn(move || {
                     let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true)
                         .with_threads(threads)
+                        .with_search_options(lmr, aspiration)
                         .with_table(shared_table.clone())
                         .with_seed(seed);
                     if let Some(plan) = adaptive_plan {

@@ -264,6 +264,13 @@ impl Search {
         self.threads = threads.clamp(1, 64);
         self
     }
+    /// Search-policy options do not change the static evaluation. Reset any
+    /// shared TT when changing policy between games or analysis sessions.
+    pub fn with_search_options(mut self, lmr: bool, aspiration: bool) -> Self {
+        self.lmr = lmr;
+        self.aspiration = aspiration;
+        self
+    }
     pub fn with_table(mut self, table: Option<Arc<Table>>) -> Self {
         self.generation = table.as_ref().map_or(0, |t| t.next_generation());
         self.table = table;

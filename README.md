@@ -825,3 +825,32 @@ White's Time term changes +4→0cp, with Force 0, Space −15, Pawn Structure
 +6, King Position 0 all unchanged. Both choose 16.Rd1 at depth five, but
 the previous PV develops Nb1 later via 18.Na3, whereas the new PV includes
 17.Nd2 and 18.Nc4. This is a modest nudge, not a forced development move.
+
+## v0.15.0 classical search improvements
+
+Three independent search improvements leave the five-term Seirawan static
+evaluation unchanged:
+
+1. At interior null-window nodes, try the legal preferred move before
+   generating and sorting siblings.
+2. Conservative late move reductions (LMR): search late quiet moves one ply
+   shallower at eligible null-window nodes, then re-search at full depth
+   on fail-high. Do not reduce checks, captures, promotions, check evasions,
+   preferred/killer moves, shallow nodes or near-mate bounds.
+3. Aspiration windows: from depth four, try the prior completed score ±24
+   and retry at full width/depth on a miss. Interrupted retries retain the
+   previous completed iteration.
+
+All three are on by default. UCI options `LateMoveReductions` and
+`AspirationWindows` may be set to `false` independently; changing either
+clears shared search bounds and saved ponder results. LMR is selective and
+may change scores and miss tactics; disabling it retains full-depth
+alpha-beta/PVS with the other exact optimizations. No learned evaluation.
+
+The laptop pilot found approximately 2× same-depth speed versus v0.14
+(12.54 to 6.23 seconds in separate matched-suite runs). LMR gave most of
+the improvement; it tied a 12-game equal-time match, with two significant
+tactical regressions and one improvement in the historical audit.
+Aspiration added 7.3% on top of LMR, with all 33 fixed-depth scores matching,
+one tactical improvement and no new regressions, and won 7–5 in a small
+12-game test against LMR alone. These pilots do not establish an Elo gain.

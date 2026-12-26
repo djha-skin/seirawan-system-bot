@@ -41,6 +41,7 @@ impl PonderJob {
         depth: usize,
         threads: usize,
         q: bool,
+        search_options: (bool, bool),
         table: Option<Arc<Table>>,
     ) -> Self {
         let cancel = Arc::new(AtomicBool::new(false));
@@ -67,6 +68,7 @@ impl PonderJob {
                         q,
                         true,
                     )
+                    .with_search_options(search_options.0, search_options.1)
                     .with_table(table.clone());
                     for reply in rank.rank_replies(parent, &h[..h.len() - 1], 2) {
                         if reply == primary {
@@ -121,6 +123,7 @@ impl PonderJob {
                         let b = history.last().expect("ponder board");
                         let mut search = Search::new(mode, depth, None, None, stop, q, true)
                             .with_threads(allotment)
+                            .with_search_options(search_options.0, search_options.1)
                             .with_table(table);
                         let result = search.run(b, &history, |_| {});
                         BranchResult { history, result }
@@ -260,6 +263,7 @@ mod tests {
             1,
             3,
             true,
+            (true, true),
             table,
         );
         let results = j.worker.join().unwrap();
