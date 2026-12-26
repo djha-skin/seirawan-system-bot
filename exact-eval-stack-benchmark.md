@@ -26,7 +26,11 @@ move, score, and node count exactly. Rounded median CPU seconds:
 
 Median identical nodes 3,959,376. Direct-map memo increases evaluation
 hit proportion from 6.63% to 18.13% on fixed-depth corpus. Geometry alone
-was nearly flat; measure directly on top of memo before drawing a conclusion.
+was nearly flat. In a separate five-repeat direct test, memo-only versus
+memo plus geometry yielded 4.35 → 4.21 CPU seconds (3.2% less):
+all five paired repeats faster, all 55 moves/scores/nodes equal. Retain all
+three exact optimizations as a local candidate; target-hardware validation
+and release require separate direction.
 
 ## Equal-clock cumulative comparison, 3 threads
 
