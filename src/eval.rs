@@ -779,7 +779,8 @@ fn backward_pawn_attacks(b: &Board, pawn_attacks: &[BitBoard; 2], c: Color, s: S
         pawn_attacks[(!c) as usize].has(next) && !pawn_attacks[c as usize].has(next)
     })
 }
-fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
+#[cfg(any(test, not(feature = "bitboard-eval-experiment")))]
+fn pawn_wing_majority_original(b: &Board, c: Color) -> i32 {
     let scale = 12 - phase_of(b, !c);
     if scale == 0 {
         return 0;
@@ -805,6 +806,55 @@ fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
         }
     }
     s * scale / 12
+}
+// Collapse occupancy into an eight-bit mask of occupied pawn files.
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+#[inline]
+fn occupied_files(mut bits: u64) -> u8 {
+    bits |= bits >> 32;
+    bits |= bits >> 16;
+    bits |= bits >> 8;
+    bits as u8
+}
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+#[inline]
+fn shift_forward(bits: BitBoard, c: Color) -> BitBoard {
+    BitBoard(if c == Color::White {
+        bits.0 << 8
+    } else {
+        bits.0 >> 8
+    })
+}
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+fn pawn_wing_majority_fast(b: &Board, c: Color) -> i32 {
+    let scale = 12 - phase_of(b, !c);
+    if scale == 0 {
+        return 0;
+    }
+    let own = b.colored_pieces(c, Piece::Pawn);
+    let enemy = b.colored_pieces(!c, Piece::Pawn);
+    let ours = occupied_files(own.0);
+    let theirs = occupied_files(enemy.0);
+    let mobile = occupied_files((shift_forward(own, c) & !b.occupied()).0);
+    let mut score = 0;
+    for wing in [0b00000111u8, 0b11100000] {
+        if mobile & wing != 0 {
+            score += ((ours & wing).count_ones() as i32 - (theirs & wing).count_ones() as i32)
+                .max(0)
+                * 6;
+        }
+    }
+    score * scale / 12
+}
+fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
+    #[cfg(feature = "bitboard-eval-experiment")]
+    {
+        pawn_wing_majority_fast(b, c)
+    }
+    #[cfg(not(feature = "bitboard-eval-experiment"))]
+    {
+        pawn_wing_majority_original(b, c)
+    }
 }
 fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, _passers: BitBoard) -> i32 {
     let i = c as usize;
@@ -834,6 +884,83 @@ fn distance(a: Square, b: Square) -> i32 {
     (a.file() as i32 - b.file() as i32)
         .abs()
         .max((a.rank() as i32 - b.rank() as i32).abs())
+}
+// Chebyshev-radius masks turn nearest-target scoring into at most
+// six intersections, independent of the number of pawns in the set.
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+const fn distance_masks() -> [[BitBoard; 6]; 64] {
+    let mut out = [[BitBoard::EMPTY; 6]; 64];
+    let mut k = 0;
+    while k < 64 {
+        let mut t = 0;
+        while t < 64 {
+            let df = ((k % 8) as i32 - (t % 8) as i32).abs();
+            let dr = ((k / 8) as i32 - (t / 8) as i32).abs();
+            let mut r = if df > dr { df } else { dr };
+            while r < 6 {
+                out[k][r as usize].0 |= 1u64 << t;
+                r += 1;
+            }
+            t += 1;
+        }
+        k += 1;
+    }
+    out
+}
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+const DISTANCE_MASKS: [[BitBoard; 6]; 64] = distance_masks();
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+#[inline]
+fn nearest_reward_fast(k: Square, targets: BitBoard, base: i32, step: i32) -> i32 {
+    if targets.is_empty() {
+        return 0;
+    }
+    let masks = &DISTANCE_MASKS[k as usize];
+    for (radius, &mask) in masks.iter().enumerate() {
+        let score = base - step * radius as i32;
+        if score <= 0 {
+            return 0;
+        }
+        if !(targets & mask).is_empty() {
+            return score;
+        }
+    }
+    0
+}
+#[cfg(any(test, not(feature = "bitboard-eval-experiment")))]
+fn nearest_reward_original(k: Square, targets: BitBoard, base: i32, step: i32) -> i32 {
+    targets
+        .into_iter()
+        .map(|target| (base - step * distance(k, target)).max(0))
+        .max()
+        .unwrap_or(0)
+}
+#[inline]
+fn nearest_reward(k: Square, targets: BitBoard, base: i32, step: i32) -> i32 {
+    #[cfg(feature = "bitboard-eval-experiment")]
+    {
+        nearest_reward_fast(k, targets, base, step)
+    }
+    #[cfg(not(feature = "bitboard-eval-experiment"))]
+    {
+        nearest_reward_original(k, targets, base, step)
+    }
+}
+#[inline]
+fn forward_reward(k: Square, pawns: BitBoard, c: Color, base: i32, step: i32) -> i32 {
+    #[cfg(feature = "bitboard-eval-experiment")]
+    {
+        nearest_reward(k, shift_forward(pawns, c), base, step)
+    }
+    #[cfg(not(feature = "bitboard-eval-experiment"))]
+    {
+        pawns
+            .into_iter()
+            .filter_map(|p| ahead(p, c))
+            .map(|target| (base - step * distance(k, target)).max(0))
+            .max()
+            .unwrap_or(0)
+    }
 }
 /// Conservative pawn-race timing. Ignore defender obstacles when estimating
 /// its shortest path, so the bonus is only given when even that king cannot
@@ -885,18 +1012,8 @@ fn endgame_king(b: &Board, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
     let rank = k.rank() as i32;
     let center = (file - 3).abs().min((file - 4).abs()) + (rank - 3).abs().min((rank - 4).abs());
     let active = 4 * (6 - center);
-    let escort = own
-        .into_iter()
-        .filter_map(|p| ahead(p, c))
-        .map(|target| (12 - 3 * distance(k, target)).max(0))
-        .max()
-        .unwrap_or(0);
-    let blockade = enemy
-        .into_iter()
-        .filter_map(|p| ahead(p, !c))
-        .map(|target| (10 - 2 * distance(k, target)).max(0))
-        .max()
-        .unwrap_or(0);
+    let escort = forward_reward(k, own, c, 12, 3);
+    let blockade = forward_reward(k, enemy, !c, 10, 2);
     // Direct opposition matters in pawn endings, but is not a guaranteed win.
     let other = b.king(!c);
     let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
@@ -939,31 +1056,16 @@ fn queenless_king(
     // Distance is a gradient, not a proof of a safe route (search handles
     // legality/tactics). Select the strongest task rather than adding many
     // overlapping pawn rewards.
-    let escort = own
-        .into_iter()
-        .filter_map(|p| ahead(p, c))
-        .map(|target| (42 - 7 * distance(k, target)).max(0))
-        .max()
-        .unwrap_or(0);
+    let escort = forward_reward(k, own, c, 42, 7);
     let enemy_pawns = b.colored_pieces(!c, Piece::Pawn);
-    let threats = enemy | (enemy_pawns & enemy_half(!c));
-    let blockade = threats
-        .into_iter()
-        .filter_map(|p| ahead(p, !c).map(|target| (p, target)))
-        .map(|(p, target)| {
-            if enemy.has(p) {
-                (54 - 9 * distance(k, target)).max(0)
-            } else {
-                (36 - 6 * distance(k, target)).max(0)
-            }
-        })
-        .max()
-        .unwrap_or(0);
-    let defend = (b.colored_pieces(c, Piece::Pawn) & info.all[(!c) as usize])
-        .into_iter()
-        .map(|p| (24 - 4 * distance(k, p)).max(0))
-        .max()
-        .unwrap_or(0);
+    let threats = (enemy_pawns & enemy_half(!c)) & !enemy;
+    let blockade = forward_reward(k, enemy, !c, 54, 9).max(forward_reward(k, threats, !c, 36, 6));
+    let defend = nearest_reward(
+        k,
+        b.colored_pieces(c, Piece::Pawn) & info.all[(!c) as usize],
+        24,
+        4,
+    );
     let other = b.king(!c);
     let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
         && !own.is_empty()
@@ -1052,6 +1154,66 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
 #[cfg(test)]
 mod source_tests {
     use super::*;
+    #[test]
+    fn bitboard_geometry_matches_original() {
+        let mut rng = 0x123456789abcdefu64;
+        let mut next = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            rng
+        };
+        for k in Square::ALL {
+            for t in Square::ALL {
+                for (base, step) in [(12, 3), (10, 2), (42, 7), (54, 9), (36, 6), (24, 4)] {
+                    assert_eq!(
+                        nearest_reward_fast(k, t.bitboard(), base, step),
+                        nearest_reward_original(k, t.bitboard(), base, step)
+                    );
+                }
+            }
+            for _ in 0..64 {
+                let targets = BitBoard(next() & next() & next());
+                for (base, step) in [(12, 3), (10, 2), (42, 7), (54, 9), (36, 6), (24, 4)] {
+                    assert_eq!(
+                        nearest_reward_fast(k, targets, base, step),
+                        nearest_reward_original(k, targets, base, step)
+                    );
+                }
+                for c in [Color::White, Color::Black] {
+                    let shifted = targets
+                        .into_iter()
+                        .filter_map(|s| ahead(s, c))
+                        .fold(BitBoard::EMPTY, |acc, s| acc | s.bitboard());
+                    assert_eq!(shift_forward(targets, c), shifted);
+                }
+            }
+        }
+        let mut boards = 0;
+        for _ in 0..80 {
+            let mut b = Board::default();
+            for _ in 0..150 {
+                for c in [Color::White, Color::Black] {
+                    assert_eq!(
+                        pawn_wing_majority_fast(&b, c),
+                        pawn_wing_majority_original(&b, c),
+                        "{b}"
+                    );
+                }
+                boards += 1;
+                let mut moves = Vec::new();
+                b.generate_moves(|m| {
+                    moves.extend(m);
+                    false
+                });
+                if moves.is_empty() {
+                    break;
+                }
+                b.play_unchecked(moves[next() as usize % moves.len()]);
+            }
+        }
+        assert!(boards > 5000);
+    }
     #[test]
     fn cached_pawn_facts_preserve_frozen_scores() {
         let mut cache = PawnCache::default();

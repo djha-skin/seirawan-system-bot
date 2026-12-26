@@ -22,6 +22,15 @@ use std::{
 };
 pub const MATE: i32 = 100000;
 const CACHE_LIMIT: usize = 32768;
+#[cfg(feature = "fast-eval-cache-experiment")]
+const EVAL_MEMO_SIZE: usize = 1 << 15;
+#[cfg(feature = "fast-eval-cache-experiment")]
+#[derive(Copy, Clone)]
+struct EvalMemoEntry {
+    key: [u64; 9],
+    value: i32,
+}
+
 const Q_CAPTURE_PLIES: usize = 6;
 const Q_HARD_PLIES: usize = 8;
 // A selective root-only proof; no changes to the static evaluator or qsearch.
@@ -288,7 +297,12 @@ pub struct Search {
     table: Option<Arc<Table>>,
     generation: u32,
     seed: Option<SearchResult>,
+    #[cfg(not(feature = "fast-eval-cache-experiment"))]
     eval_cache: HashMap<[u64; 9], i32>,
+    #[cfg(feature = "fast-eval-cache-experiment")]
+    eval_memo: Vec<Option<EvalMemoEntry>>,
+    pub eval_hits: u64,
+    pub eval_misses: u64,
     pawn_cache: PawnCache,
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
@@ -346,7 +360,12 @@ impl Search {
             table: None,
             generation: 0,
             seed: None,
+            #[cfg(not(feature = "fast-eval-cache-experiment"))]
             eval_cache: HashMap::new(),
+            #[cfg(feature = "fast-eval-cache-experiment")]
+            eval_memo: Vec::new(),
+            eval_hits: 0,
+            eval_misses: 0,
             pawn_cache: PawnCache::default(),
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
@@ -476,14 +495,35 @@ impl Search {
             b.colors(Color::Black).0,
             b.side_to_move() as u64,
         ];
+        #[cfg(feature = "fast-eval-cache-experiment")]
+        let slot = {
+            if self.eval_memo.is_empty() {
+                self.eval_memo.resize(EVAL_MEMO_SIZE, None);
+            }
+            let slot = b.hash() as usize & (EVAL_MEMO_SIZE - 1);
+            if let Some(entry) = self.eval_memo[slot].filter(|e| e.key == key) {
+                self.eval_hits += 1;
+                return entry.value;
+            }
+            slot
+        };
+        #[cfg(not(feature = "fast-eval-cache-experiment"))]
         if let Some(&v) = self.eval_cache.get(&key) {
+            self.eval_hits += 1;
             return v;
         }
+        self.eval_misses += 1;
         let v = if self.mode == Mode::Seirawan {
             self.pawn_cache.evaluate(b)
         } else {
             evaluate(b, self.mode)
         };
+        // A Zobrist hash selects the slot; the full key validates the result.
+        #[cfg(feature = "fast-eval-cache-experiment")]
+        {
+            self.eval_memo[slot] = Some(EvalMemoEntry { key, value: v });
+        }
+        #[cfg(not(feature = "fast-eval-cache-experiment"))]
         if self.eval_cache.len() < CACHE_LIMIT {
             self.eval_cache.insert(key, v);
         }
@@ -1418,6 +1458,8 @@ impl Search {
         self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
         self.null_cutoffs += workers.iter().map(|w| w.null_cutoffs).sum::<u64>();
         self.futility_skipped += workers.iter().map(|w| w.futility_skipped).sum::<u64>();
+        self.eval_hits += workers.iter().map(|w| w.eval_hits).sum::<u64>();
+        self.eval_misses += workers.iter().map(|w| w.eval_misses).sum::<u64>();
         self.candidates_generated.set(
             self.candidates_generated.get()
                 + workers
@@ -1529,6 +1571,39 @@ impl Search {
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "fast-eval-cache-experiment")]
+    #[test]
+    fn evaluation_memo_checks_complete_key_on_collision() {
+        let mut s = Search::new(
+            Mode::Seirawan,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let mut b = Board::default();
+        for i in 0..500 {
+            let moves = legal_moves(&b);
+            if moves.is_empty() {
+                b = Board::default();
+                continue;
+            }
+            b.play_unchecked(moves[(i * 37 + 11) % moves.len()]);
+            assert_eq!(s.static_score(&b), evaluate(&b, Mode::Seirawan));
+        }
+        let slot = b.hash() as usize & (EVAL_MEMO_SIZE - 1);
+        s.eval_memo[slot] = Some(EvalMemoEntry {
+            key: [0; 9],
+            value: 987654,
+        });
+        assert_eq!(s.static_score(&b), evaluate(&b, Mode::Seirawan));
+        let hits = s.eval_hits;
+        assert_eq!(s.static_score(&b), evaluate(&b, Mode::Seirawan));
+        assert_eq!(s.eval_hits, hits + 1);
+    }
+
     use super::*;
     fn search(b: &Board, depth: usize, nodes: Option<u64>, q: bool) -> SearchResult {
         Search::new(

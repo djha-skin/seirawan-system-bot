@@ -17,6 +17,8 @@ aspiration-experiment = []
 null-pruning = []
 futility-pruning = []
 staged-children-experiment = []
+bitboard-eval-experiment = []
+fast-eval-cache-experiment = []
 
 [dependencies]
 cozy-chess = "=0.3.4"

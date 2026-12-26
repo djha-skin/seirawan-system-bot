@@ -692,9 +692,9 @@ fn main() {
                         }
                     });
                     emit(&format!(
-                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {} aspiration tried {} low {} high {} null tried {} cutoffs {} futile skipped {} candidates {} children built {} check fallbacks {}",
+                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {} aspiration tried {} low {} high {} null tried {} cutoffs {} futile skipped {} candidates {} children built {} check fallbacks {} eval hits {} misses {}",
                         s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs,
-                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched, s.aspiration_tries, s.aspiration_low, s.aspiration_high, s.null_tries, s.null_cutoffs, s.futility_skipped, s.candidates_generated.get(), s.children_built.get(), s.check_fallbacks.get()
+                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched, s.aspiration_tries, s.aspiration_low, s.aspiration_high, s.null_tries, s.null_cutoffs, s.futility_skipped, s.candidates_generated.get(), s.children_built.get(), s.check_fallbacks.get(), s.eval_hits, s.eval_misses
                     ));
                     if let (Some(plan), Some(target)) = (adaptive_plan, s.adaptive_target()) {
                         settle_clock(
