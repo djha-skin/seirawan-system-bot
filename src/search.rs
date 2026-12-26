@@ -339,6 +339,52 @@ fn terminal(b: &Board, hist: &[Board], ply: usize, has_moves: bool) -> Option<i3
     }
     None
 }
+// Nonpromotion quiet actions are fully identified by side, from, to.
+// A dense 2×64×64 i32 table (32 KiB) avoids hashing on each move score.
+struct QuietHistory {
+    #[cfg(feature = "dense-history-experiment")]
+    scores: Vec<i32>,
+    #[cfg(not(feature = "dense-history-experiment"))]
+    scores: HashMap<(Color, Move), i32>,
+}
+impl Default for QuietHistory {
+    fn default() -> Self {
+        Self {
+            #[cfg(feature = "dense-history-experiment")]
+            scores: vec![0; 2 * 64 * 64],
+            #[cfg(not(feature = "dense-history-experiment"))]
+            scores: HashMap::new(),
+        }
+    }
+}
+impl QuietHistory {
+    #[cfg(any(test, feature = "dense-history-experiment"))]
+    #[inline]
+    fn index(c: Color, m: Move) -> usize {
+        (c as usize * 64 + m.from as usize) * 64 + m.to as usize
+    }
+    #[inline]
+    fn get(&self, c: Color, m: Move) -> i32 {
+        debug_assert!(m.promotion.is_none());
+        #[cfg(feature = "dense-history-experiment")]
+        {
+            self.scores[Self::index(c, m)]
+        }
+        #[cfg(not(feature = "dense-history-experiment"))]
+        {
+            *self.scores.get(&(c, m)).unwrap_or(&0)
+        }
+    }
+    #[inline]
+    fn add(&mut self, c: Color, m: Move, delta: i32) {
+        debug_assert!(m.promotion.is_none());
+        #[cfg(feature = "dense-history-experiment")]
+        let h = &mut self.scores[Self::index(c, m)];
+        #[cfg(not(feature = "dense-history-experiment"))]
+        let h = self.scores.entry((c, m)).or_default();
+        *h = (*h + delta).min(1000000);
+    }
+}
 pub struct Search {
     mode: Mode,
     max_depth: usize,
@@ -392,7 +438,7 @@ pub struct Search {
     pawn_cache: PawnCache,
     preferred: HashMap<u64, Move>,
     killers: Vec<[Option<Move>; 2]>,
-    history: HashMap<(Color, Move), i32>,
+    history: QuietHistory,
     root_proofs: HashMap<Move, bool>,
     pv_lines: [PvLine; MAX_PV + 1],
 }
@@ -459,7 +505,7 @@ impl Search {
             pawn_cache: PawnCache::default(),
             preferred: HashMap::new(),
             killers: vec![[None; 2]; 64],
-            history: HashMap::new(),
+            history: QuietHistory::default(),
             root_proofs: HashMap::new(),
             pv_lines: [PvLine::default(); MAX_PV + 1],
         }
@@ -701,7 +747,7 @@ impl Search {
                     0
                 };
                 let history = if self.cache && !tactical {
-                    *self.history.get(&(color, mv)).unwrap_or(&0)
+                    self.history.get(color, mv)
                 } else {
                     0
                 };
@@ -735,8 +781,8 @@ impl Search {
                 ks[0] = Some(mv);
             }
         }
-        let h = self.history.entry((b.side_to_move(), mv)).or_default();
-        *h = (*h + (depth * depth) as i32).min(1000000);
+        self.history
+            .add(b.side_to_move(), mv, (depth * depth) as i32);
     }
     fn qsearch(
         &mut self,
@@ -1677,6 +1723,36 @@ impl Search {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn quiet_history_indexes_distinct_moves_and_saturates() {
+        let mut visited = vec![false; 8192];
+        let mut hist = QuietHistory::default();
+        let mut map = HashMap::new();
+        for c in [Color::White, Color::Black] {
+            for from in cozy_chess::Square::ALL {
+                for to in cozy_chess::Square::ALL {
+                    let m = Move {
+                        from,
+                        to,
+                        promotion: None,
+                    };
+                    let idx = QuietHistory::index(c, m);
+                    assert!(!visited[idx]);
+                    visited[idx] = true;
+                    let v = idx as i32 * 123;
+                    hist.add(c, m, v);
+                    map.insert((c, m), v.min(1000000));
+                }
+            }
+        }
+        assert!(visited.into_iter().all(|x| x));
+        for ((c, m), v) in map {
+            assert_eq!(hist.get(c, m), v);
+            hist.add(c, m, 1000000);
+            assert_eq!(hist.get(c, m), 1000000);
+        }
+    }
+
+    #[test]
     fn staged_picker_matches_eager_order_and_can_skip_sort() {
         let mut search = Search::new(
             Mode::Seirawan,
@@ -1699,9 +1775,9 @@ mod tests {
             rng ^= rng >> 7;
             rng ^= rng << 17;
             let prefer = legal[rng as usize % legal.len()];
-            search
-                .history
-                .insert((b.side_to_move(), prefer), n as i32 + 5);
+            if prefer.promotion.is_none() {
+                search.history.add(b.side_to_move(), prefer, n as i32 + 5);
+            }
             search.killers[0][0] = Some(prefer);
             for (preferred, except) in [
                 (Some(prefer), None),
