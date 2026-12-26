@@ -16,6 +16,7 @@ lmr-experiment = []
 aspiration-experiment = []
 null-pruning = []
 futility-pruning = []
+staged-children-experiment = []
 
 [dependencies]
 cozy-chess = "=0.3.4"

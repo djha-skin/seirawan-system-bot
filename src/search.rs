@@ -3,8 +3,15 @@ use crate::clock::{AdaptivePlan, MoveStability, TimeTarget, SEARCH_RESERVE_MS};
 use crate::eval::{evaluate, insufficient, Mode, PawnCache, VALUES};
 use crate::tt::{Bound, Entry, Key, Table};
 use cozy_chess::util::display_uci_move;
+#[cfg(any(feature = "staged-children-experiment", test))]
+use cozy_chess::{
+    get_bishop_moves, get_bishop_rays, get_king_moves, get_knight_moves, get_pawn_attacks,
+    get_rook_moves, get_rook_rays,
+};
 use cozy_chess::{Board, Color, Move, Piece, Rank};
 use std::{
+    borrow::Cow,
+    cell::Cell,
     collections::HashMap,
     sync::{
         atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicUsize, Ordering},
@@ -80,9 +87,80 @@ pub struct SearchResult {
 struct Stopped;
 struct Candidate {
     mv: Move,
+    #[cfg(not(feature = "staged-children-experiment"))]
     child: Board,
     key: (bool, bool, bool, i32, i32, i32, u32),
     capture: bool,
+}
+
+impl Candidate {
+    #[inline]
+    fn board<'a>(&'a self, parent: &Board) -> Cow<'a, Board> {
+        #[cfg(not(feature = "staged-children-experiment"))]
+        {
+            let _ = parent;
+            Cow::Borrowed(&self.child)
+        }
+        #[cfg(feature = "staged-children-experiment")]
+        {
+            let mut child = parent.clone();
+            child.play_unchecked(self.mv);
+            Cow::Owned(child)
+        }
+    }
+}
+// Check classification for an already legal move, using occupancy delta
+// instead of fully making the move and updating the child state's caches.
+// A position has no existing check on the opponent's king, so only direct
+// checks and newly exposed sliding rays need to be considered. Special
+// double-square occupancy changes (castle/en passant) fall back to Board.
+#[cfg(any(feature = "staged-children-experiment", test))]
+#[inline]
+fn check_without_child(b: &Board, mv: Move) -> (bool, bool) {
+    let side = b.side_to_move();
+    let moving = b.piece_on(mv.from).expect("legal move");
+    if (moving == Piece::King && b.colors(side).has(mv.to))
+        || (moving == Piece::Pawn && mv.from.file() != mv.to.file() && !b.occupied().has(mv.to))
+    {
+        let mut child = b.clone();
+        child.play_unchecked(mv);
+        return (!child.checkers().is_empty(), true);
+    }
+    let piece = mv.promotion.unwrap_or(moving);
+    let king = b.king(!side);
+    if (piece == Piece::Pawn && get_pawn_attacks(mv.to, side).has(king))
+        || (piece == Piece::Knight && get_knight_moves(mv.to).has(king))
+        || (piece == Piece::King && get_king_moves(mv.to).has(king))
+    {
+        return (true, false);
+    }
+    let diag = get_bishop_rays(king);
+    let orth = get_rook_rays(king);
+    let direct_diag = matches!(piece, Piece::Bishop | Piece::Queen) && diag.has(mv.to);
+    let direct_orth = matches!(piece, Piece::Rook | Piece::Queen) && orth.has(mv.to);
+    if !(direct_diag || direct_orth || diag.has(mv.from) || orth.has(mv.from)) {
+        return (false, false);
+    }
+    let occ = (b.occupied() & !mv.from.bitboard()) | mv.to.bitboard();
+    let own = b.colors(side) & !mv.from.bitboard();
+    let queens = b.pieces(Piece::Queen);
+    if direct_diag || diag.has(mv.from) {
+        let attacks = get_bishop_moves(king, occ);
+        if (direct_diag && attacks.has(mv.to))
+            || !(attacks & own & (b.pieces(Piece::Bishop) | queens)).is_empty()
+        {
+            return (true, false);
+        }
+    }
+    if direct_orth || orth.has(mv.from) {
+        let attacks = get_rook_moves(king, occ);
+        if (direct_orth && attacks.has(mv.to))
+            || !(attacks & own & (b.pieces(Piece::Rook) | queens)).is_empty()
+        {
+            return (true, false);
+        }
+    }
+    (false, false)
 }
 
 #[inline]
@@ -191,6 +269,9 @@ pub struct Search {
     pub null_cutoffs: u64,
     futility: bool,
     pub futility_skipped: u64,
+    pub candidates_generated: Cell<u64>,
+    pub children_built: Cell<u64>,
+    pub check_fallbacks: Cell<u64>,
     pub aspiration_tries: u64,
     pub aspiration_low: u64,
     pub aspiration_high: u64,
@@ -246,6 +327,9 @@ impl Search {
             null_cutoffs: 0,
             futility: cfg!(feature = "futility-pruning"),
             futility_skipped: 0,
+            candidates_generated: Cell::new(0),
+            children_built: Cell::new(0),
+            check_fallbacks: Cell::new(0),
             aspiration_tries: 0,
             aspiration_low: 0,
             aspiration_high: 0,
@@ -329,8 +413,16 @@ impl Search {
         let moves = self.ordered(b, self.root_hint(b, &hist), 0, false);
         let mut scored = Vec::with_capacity(moves.len());
         for (i, m) in moves.iter().enumerate() {
-            hist.push(m.child.clone());
-            let score = self.negamax(&m.child, &mut hist, depth.saturating_sub(1), -MATE, MATE, 1);
+            let child = self.materialize(&m, b);
+            hist.push(child.as_ref().clone());
+            let score = self.negamax(
+                child.as_ref(),
+                &mut hist,
+                depth.saturating_sub(1),
+                -MATE,
+                MATE,
+                1,
+            );
             hist.pop();
             match score {
                 Ok(v) => scored.push((i, -v)),
@@ -397,6 +489,12 @@ impl Search {
         }
         v
     }
+    #[inline]
+    fn materialize<'a>(&self, candidate: &'a Candidate, parent: &Board) -> Cow<'a, Board> {
+        #[cfg(feature = "staged-children-experiment")]
+        self.children_built.set(self.children_built.get() + 1);
+        candidate.board(parent)
+    }
     fn ordered(
         &self,
         b: &Board,
@@ -433,9 +531,25 @@ impl Search {
                 if tactical_only && !checked && !capture && !promotion {
                     continue;
                 }
-                let mut child = b.clone();
-                child.play_unchecked(mv);
-                let checking = !child.checkers().is_empty();
+                self.candidates_generated
+                    .set(self.candidates_generated.get() + 1);
+                #[cfg(not(feature = "staged-children-experiment"))]
+                let (child, checking) = {
+                    let mut child = b.clone();
+                    child.play_unchecked(mv);
+                    let checking = !child.checkers().is_empty();
+                    self.children_built.set(self.children_built.get() + 1);
+                    (child, checking)
+                };
+                #[cfg(feature = "staged-children-experiment")]
+                let checking = {
+                    let (checking, fallback) = check_without_child(b, mv);
+                    if fallback {
+                        self.check_fallbacks.set(self.check_fallbacks.get() + 1);
+                        self.children_built.set(self.children_built.get() + 1);
+                    }
+                    checking
+                };
                 let tactical = checking || capture || promotion;
                 let val = victim
                     .map(|p| {
@@ -459,6 +573,7 @@ impl Search {
                 };
                 v.push(Candidate {
                     mv,
+                    #[cfg(not(feature = "staged-children-experiment"))]
                     child,
                     key: (
                         prefer == Some(mv),
@@ -522,8 +637,17 @@ impl Search {
             alpha = alpha.max(best);
         }
         for m in self.ordered(b, None, ply, true) {
-            hist.push(m.child.clone());
-            let score = self.qsearch(&m.child, hist, -beta, -alpha, ply + 1, qply + 1, false);
+            let child = self.materialize(&m, b);
+            hist.push(child.as_ref().clone());
+            let score = self.qsearch(
+                child.as_ref(),
+                hist,
+                -beta,
+                -alpha,
+                ply + 1,
+                qply + 1,
+                false,
+            );
             hist.pop();
             let score = -score?;
             best = best.max(score);
@@ -779,7 +903,8 @@ impl Search {
                 best = best.max(original_alpha);
                 continue;
             }
-            hist.push(m.child.clone());
+            let child = self.materialize(&m, b);
+            hist.push(child.as_ref().clone());
             // Principal variation search: later moves only need to prove
             // they can improve alpha. Re-search any promising non-cutoff
             // result at the original full window to retain exact minimax.
@@ -799,22 +924,22 @@ impl Search {
                 && m.key.4 == 0;
             let score = if reduce {
                 self.lmr_tried += 1;
-                match self.negamax(&m.child, hist, depth - 2, -beta, -alpha, ply + 1) {
+                match self.negamax(child.as_ref(), hist, depth - 2, -beta, -alpha, ply + 1) {
                     Ok(v) if -v > alpha => {
                         self.lmr_researched += 1;
-                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+                        self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, ply + 1)
                     }
                     result => result,
                 }
             } else if self.pvs && index > 0 && alpha + 1 < beta {
-                match self.negamax(&m.child, hist, depth - 1, -alpha - 1, -alpha, ply + 1) {
+                match self.negamax(child.as_ref(), hist, depth - 1, -alpha - 1, -alpha, ply + 1) {
                     Ok(v) if -v > alpha && -v < beta => {
-                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+                        self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, ply + 1)
                     }
                     result => result,
                 }
             } else {
-                self.negamax(&m.child, hist, depth - 1, -beta, -alpha, ply + 1)
+                self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, ply + 1)
             };
             hist.pop();
             let score = -score?;
@@ -885,11 +1010,12 @@ impl Search {
             // Capture-checks first; all legal checks, including quiet checks
             // and discovered checks; no nonchecking attacker move is proof.
             for m in self.ordered(b, None, 0, false) {
-                if m.child.checkers().is_empty() {
+                if !m.key.1 {
                     continue;
                 }
-                hist.push(m.child.clone());
-                let yes = self.check_only_proof(&m.child, hist, attacker, plies - 1, budget);
+                let child = self.materialize(&m, b);
+                hist.push(child.as_ref().clone());
+                let yes = self.check_only_proof(child.as_ref(), hist, attacker, plies - 1, budget);
                 hist.pop();
                 if yes {
                     return true;
@@ -906,8 +1032,9 @@ impl Search {
                 return false;
             }
             for m in self.ordered(b, None, 0, false) {
-                hist.push(m.child.clone());
-                let yes = self.check_only_proof(&m.child, hist, attacker, plies - 1, budget);
+                let child = self.materialize(&m, b);
+                hist.push(child.as_ref().clone());
+                let yes = self.check_only_proof(child.as_ref(), hist, attacker, plies - 1, budget);
                 hist.pop();
                 if !yes {
                     return false;
@@ -967,9 +1094,16 @@ impl Search {
                 if self.root_proofs.get(&m.mv) == Some(&true) {
                     continue;
                 }
-                hist.push(m.child.clone());
-                let score =
-                    self.negamax(&m.child, &mut hist, candidate.depth - 1, -MATE, -alpha, 1);
+                let child = self.materialize(&m, b);
+                hist.push(child.as_ref().clone());
+                let score = self.negamax(
+                    child.as_ref(),
+                    &mut hist,
+                    candidate.depth - 1,
+                    -MATE,
+                    -alpha,
+                    1,
+                );
                 hist.pop();
                 let Ok(score) = score else {
                     // Do not discard a previous completed positive alternative
@@ -1046,16 +1180,17 @@ impl Search {
     ) -> Result<(usize, i32, PvLine), Stopped> {
         let mut best = (0, -MATE, PvLine::default());
         for (index, m) in moves.iter().enumerate() {
-            hist.push(m.child.clone());
+            let child = self.materialize(&m, hist.last().expect("root history"));
+            hist.push(child.as_ref().clone());
             let score = if self.pvs && index > 0 && alpha + 1 < beta {
-                match self.negamax(&m.child, hist, depth - 1, -alpha - 1, -alpha, 1) {
+                match self.negamax(child.as_ref(), hist, depth - 1, -alpha - 1, -alpha, 1) {
                     Ok(v) if -v > alpha && -v < beta => {
-                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, 1)
+                        self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, 1)
                     }
                     result => result,
                 }
             } else {
-                self.negamax(&m.child, hist, depth - 1, -beta, -alpha, 1)
+                self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, 1)
             };
             hist.pop();
             let score = -score?;
@@ -1097,8 +1232,9 @@ impl Search {
                 return Ok(scores);
             }
             let bound = (shared - 1).max(-MATE);
-            hist.push(m.child.clone());
-            let score = self.negamax(&m.child, &mut hist, depth - 1, -beta, -bound, 1);
+            let child = self.materialize(&m, hist.last().expect("root history"));
+            hist.push(child.as_ref().clone());
+            let score = self.negamax(child.as_ref(), &mut hist, depth - 1, -beta, -bound, 1);
             hist.pop();
             let score = -score?;
             alpha.fetch_max(score, Ordering::Relaxed);
@@ -1115,8 +1251,9 @@ impl Search {
         beta: i32,
     ) -> Result<(usize, i32, PvLine), Stopped> {
         // Young brothers wait: establish a PV score or bound first.
-        hist.push(moves[0].child.clone());
-        let first_score = self.negamax(&moves[0].child, hist, depth - 1, -beta, -lower, 1);
+        let child = self.materialize(&moves[0], hist.last().expect("root history"));
+        hist.push(child.as_ref().clone());
+        let first_score = self.negamax(child.as_ref(), hist, depth - 1, -beta, -lower, 1);
         hist.pop();
         let first_score = -first_score?;
         let first_pv = self.root_pv(moves[0].mv);
@@ -1281,6 +1418,21 @@ impl Search {
         self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
         self.null_cutoffs += workers.iter().map(|w| w.null_cutoffs).sum::<u64>();
         self.futility_skipped += workers.iter().map(|w| w.futility_skipped).sum::<u64>();
+        self.candidates_generated.set(
+            self.candidates_generated.get()
+                + workers
+                    .iter()
+                    .map(|w| w.candidates_generated.get())
+                    .sum::<u64>(),
+        );
+        self.children_built.set(
+            self.children_built.get() + workers.iter().map(|w| w.children_built.get()).sum::<u64>(),
+        );
+        self.check_fallbacks.set(
+            self.check_fallbacks.get()
+                + workers.iter().map(|w| w.check_fallbacks.get()).sum::<u64>(),
+        );
+
         result.nodes = self.nodes;
         result.qnodes = self.qnodes;
         result
@@ -1389,6 +1541,39 @@ mod tests {
             true,
         )
         .run(b, &[], |_| {})
+    }
+    #[test]
+    fn direct_check_classifier_matches_make_move_on_legal_moves() {
+        let start_positions = [
+            Board::default(),
+            "r3k2r/ppp2ppp/1bn1bn2/3qp3/3P4/2N1BN2/PPP1BPPP/R2QK2R w KQkq - 0 1"
+                .parse()
+                .unwrap(),
+            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2".parse().unwrap(),
+            "r3k2r/6P1/8/8/8/8/8/R3K2R w KQkq - 0 1".parse().unwrap(),
+            "4k3/8/8/8/4N3/8/8/4R1K1 w - - 0 1".parse().unwrap(),
+        ];
+        let mut examined = 0;
+        let mut special = 0;
+        for (seed, mut b) in start_positions.into_iter().enumerate() {
+            for i in 0..160 {
+                let moves = legal_moves(&b);
+                for &m in &moves {
+                    let mut child = b.clone();
+                    child.play_unchecked(m);
+                    let (check, fallback) = check_without_child(&b, m);
+                    assert_eq!(check, !child.checkers().is_empty(), "{b} {m}");
+                    examined += 1;
+                    special += usize::from(fallback);
+                }
+                if moves.is_empty() {
+                    b = Board::default();
+                    continue;
+                }
+                b.play_unchecked(moves[(i * 37 + seed * 17 + 11) % moves.len()]);
+            }
+        }
+        assert!(examined > 10000 && special > 0);
     }
     #[test]
     fn futility_skips_only_late_quiets_outside_check() {
