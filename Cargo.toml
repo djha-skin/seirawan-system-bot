@@ -24,6 +24,7 @@ dense-history-experiment = []
 masked-qsearch-experiment = []
 adaptive-lmr-experiment = []
 history-lmr-experiment = ["adaptive-lmr-experiment"]
+reverse-futility-experiment = []
 
 [dependencies]
 cozy-chess = "=0.3.4"

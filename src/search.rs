@@ -439,6 +439,7 @@ pub struct Search {
     pub null_cutoffs: u64,
     futility: bool,
     pub futility_skipped: u64,
+    pub reverse_futility_cutoffs: u64,
     pub candidates_generated: Cell<u64>,
     pub children_built: Cell<u64>,
     pub check_fallbacks: Cell<u64>,
@@ -505,6 +506,7 @@ impl Search {
             null_cutoffs: 0,
             futility: cfg!(feature = "futility-pruning"),
             futility_skipped: 0,
+            reverse_futility_cutoffs: 0,
             candidates_generated: Cell::new(0),
             children_built: Cell::new(0),
             check_fallbacks: Cell::new(0),
@@ -949,6 +951,34 @@ impl Search {
         pieces.len() >= 2 && (own & b.pieces(Piece::Pawn)).len() >= 2
     }
 
+    // Reverse futility (static null-move pruning): a shallow, non-PV
+    // node far above beta may fail high without exploring every reply.
+    // Material guard deliberately excludes thin endgames and zugzwang.
+    #[cfg(any(test, feature = "reverse-futility-experiment"))]
+    fn reverse_futility_eligible(&self, b: &Board, depth: usize, alpha: i32, beta: i32) -> bool {
+        if !self.null_pruning
+            || !self.lmr
+            || !self.quiescence
+            || self.in_null_probe
+            || !(1..=2).contains(&depth)
+            || alpha + 1 != beta
+            || beta.abs() >= MATE - 1000
+            || !b.checkers().is_empty()
+            || b.en_passant().is_some()
+            || b.halfmove_clock() as usize + depth + Q_HARD_PLIES >= 100
+        {
+            return false;
+        }
+        let nonpawns = b.pieces(Piece::Knight)
+            | b.pieces(Piece::Bishop)
+            | b.pieces(Piece::Rook)
+            | b.pieces(Piece::Queen);
+        [Color::White, Color::Black].iter().all(|&color| {
+            let own = b.colors(color);
+            (own & nonpawns).len() >= 2 && (own & b.pieces(Piece::Pawn)).len() >= 2
+        })
+    }
+
     // A bounded adaptation of late-move reductions: the farther down a
     // move is ranked and the deeper the node, the more plausible a cheap
     // fail-low. Keep the original one-ply probe for shallow nodes.
@@ -1024,6 +1054,18 @@ impl Search {
                 None
             }
         });
+        #[cfg(feature = "reverse-futility-experiment")]
+        if self.reverse_futility_eligible(b, depth, alpha, beta)
+            && self.static_score(b) >= beta + 180 * depth as i32
+        {
+            // A real terminal verdict supersedes any static margin. Do not
+            // store a guessed PV or an exact transposition from this shortcut.
+            if let Some(v) = terminal(b, hist, ply, b.generate_moves(|_| true)) {
+                return Ok(v);
+            }
+            self.reverse_futility_cutoffs += 1;
+            return Ok(beta);
+        }
         if self.null_eligible(b, depth, alpha, beta) && self.static_score(b) >= beta + 12 {
             if let Some(v) = terminal(b, hist, ply, b.generate_moves(|_| true)) {
                 return Ok(v);
@@ -1670,6 +1712,10 @@ impl Search {
         self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
         self.null_cutoffs += workers.iter().map(|w| w.null_cutoffs).sum::<u64>();
         self.futility_skipped += workers.iter().map(|w| w.futility_skipped).sum::<u64>();
+        self.reverse_futility_cutoffs += workers
+            .iter()
+            .map(|w| w.reverse_futility_cutoffs)
+            .sum::<u64>();
         self.picker_quiets_staged += workers.iter().map(|w| w.picker_quiets_staged).sum::<u64>();
         self.picker_quiets_unsorted += workers
             .iter()
@@ -1831,6 +1877,51 @@ mod tests {
                 rng ^= rng << 17;
                 b.play_unchecked(legal[rng as usize % legal.len()]);
             }
+        }
+    }
+
+    #[test]
+    fn reverse_futility_guards_terminal_and_thin_positions() {
+        let b = Board::default();
+        let mut s = Search::new(
+            Mode::Material,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        s.null_pruning = true;
+        s.lmr = true;
+        assert!(s.reverse_futility_eligible(&b, 2, -401, -400));
+        assert!(!s.reverse_futility_eligible(&b, 3, -401, -400));
+        assert!(!s.reverse_futility_eligible(&b, 2, -402, -400));
+        assert!(!s.reverse_futility_eligible(&b, 1, MATE - 2, MATE - 1));
+        let thin: Board = "4k3/8/4p3/3pP3/3P4/2K5/8/8 w - - 0 1".parse().unwrap();
+        assert!(!s.reverse_futility_eligible(&thin, 1, -401, -400));
+        let checked: Board = "4r1k1/8/8/8/4K3/8/3N4/8 w - - 0 1".parse().unwrap();
+        assert!(!s.reverse_futility_eligible(&checked, 1, -401, -400));
+        s.in_null_probe = true;
+        assert!(!s.reverse_futility_eligible(&b, 1, -401, -400));
+        s.in_null_probe = false;
+        #[cfg(feature = "reverse-futility-experiment")]
+        {
+            let mut hist = vec![b.clone()];
+            assert_eq!(s.negamax(&b, &mut hist, 2, -401, -400, 1).unwrap(), -400);
+            assert_eq!(s.reverse_futility_cutoffs, 1);
+            assert_eq!(hist, vec![b.clone()]);
+            assert_eq!(s.pv_lines[1].len(), 0);
+            let repeated_board: Board = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 8 5"
+                .parse()
+                .unwrap();
+            let mut hist = vec![repeated_board.clone(); 5];
+            assert_eq!(
+                s.negamax(&repeated_board, &mut hist, 2, -401, -400, 1)
+                    .unwrap(),
+                0
+            );
+            assert_eq!(s.reverse_futility_cutoffs, 1);
         }
     }
 
