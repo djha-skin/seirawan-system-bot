@@ -44,6 +44,53 @@ impl<'a> EndgameContext<'a> {
         ((a.file() as usize + a.rank() as usize) & 1)
             == ((b.file() as usize + b.rank() as usize) & 1)
     }
+    /// K+B+N vs K only: guide the defending king toward a corner the
+    /// bishop attacks in the mating pattern. This is an optimistic distance
+    /// gradient, not a win proof, forced route, or sequence of moves.
+    /// Seirawan, Winning Chess Endings, ch. 1 Basic Mates.
+    #[cfg(feature = "kbn-corner-experiment")]
+    pub(crate) fn bishop_knight_corner(&self, side: Color) -> i32 {
+        let b = self.board;
+        if b.occupied().len() != 4
+            || b.colored_pieces(side, Piece::Bishop).len() != 1
+            || b.colored_pieces(side, Piece::Knight).len() != 1
+        {
+            return 0;
+        }
+        let bishop = b.colored_pieces(side, Piece::Bishop).into_iter().next().unwrap();
+        let steps = [Square::A1, Square::A8, Square::H1, Square::H8]
+            .into_iter()
+            .filter(|&corner| Self::same_square_color(bishop, corner))
+            .map(|corner| self.king_distance(!side, corner))
+            .min()
+            .unwrap();
+        // Each closer king step is worth one fifth of a pawn. Existing
+        // search handles stalemate, repetition, capture and 50-move rules.
+        20 * (7 - steps)
+    }
+    /// Two opposite-colored bishops and king vs a bare king: make
+    /// coordinated progress to any corner, with the attacking king close
+    /// enough to help. Seirawan curriculum pp.81–83, diagrams 77–79.
+    /// A positional gradient only; ordinary search handles legal moves,
+    /// captures, repetition, stalemate and the fifty-move rule.
+    #[cfg(feature = "kbb-corner-experiment")]
+    pub(crate) fn two_bishops_corner(&self, side: Color) -> i32 {
+        let b = self.board;
+        let bishops = b.colored_pieces(side, Piece::Bishop);
+        if b.occupied().len() != 4 || bishops.len() != 2 {
+            return 0;
+        }
+        let mut bs = bishops.into_iter();
+        if Self::same_square_color(bs.next().unwrap(), bs.next().unwrap()) {
+            return 0;
+        }
+        let corner = [Square::A1, Square::A8, Square::H1, Square::H8]
+            .into_iter().map(|s| self.king_distance(!side, s)).min().unwrap();
+        let king_gap = self.king_distance(side, b.king(!side));
+        // Reuse the KBNK corner scale and existing active-king scale
+        // rather than fit to the three repeated positions.
+        20 * (7 - corner) + 10 * (7 - king_gap)
+    }
     /// Practical root ordering for equal theoretical draws only. Preserve
     /// material instead of immediately giving away the advanced pawn; as
     /// defender, prefer a proven safe child. This changes ordering, never
@@ -146,6 +193,56 @@ impl<'a> EndgameContext<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "kbn-corner-experiment")]
+    #[test]
+    fn bishop_knight_corner_matches_bishop_color_and_material_scope() {
+        let dark_wrong: Board = "k7/8/2K5/3N4/8/8/8/2B5 w - - 0 1".parse().unwrap();
+        let dark_near: Board = "1k6/8/3K4/4N3/8/8/8/2B5 w - - 0 1".parse().unwrap();
+        let dark_right: Board = "7k/8/5K2/4N3/8/8/3B4/8 w - - 0 1".parse().unwrap();
+        let light_wrong: Board = "7k/8/5K2/4N3/8/8/8/5B2 w - - 0 1".parse().unwrap();
+        let dark_wrong_black: Board = "2b5/8/8/8/3n4/2k5/8/K7 b - - 0 1".parse().unwrap();
+        let wrong_defender_turn: Board = "k7/8/2K5/3N4/8/8/8/2B5 b - - 0 1".parse().unwrap();
+        let score = |b: &Board, side| EndgameContext::new(b).bishop_knight_corner(side);
+        assert_eq!(score(&dark_wrong, Color::White), 0);
+        assert_eq!(score(&dark_near, Color::White), 20);
+        assert_eq!(score(&dark_right, Color::White), 140);
+        assert_eq!(score(&light_wrong, Color::White), 0);
+        assert_eq!(score(&dark_wrong_black, Color::Black), 0);
+        assert_eq!(score(&wrong_defender_turn, Color::White), 0);
+        assert_eq!(score(&dark_right, Color::Black), 0);
+        for fen in [
+            "7k/8/5K2/4N3/8/8/P2B4/8 w - - 0 1",
+            "7k/8/5K2/4B3/8/8/3B4/8 w - - 0 1",
+            "7k/8/5K2/4n3/8/8/3B4/8 w - - 0 1",
+        ] {
+            let b: Board = fen.parse().unwrap();
+            assert_eq!(score(&b, Color::White), 0);
+            assert_eq!(score(&b, Color::Black), 0);
+        }
+    }
+    #[cfg(feature = "kbb-corner-experiment")]
+    #[test]
+    fn two_bishops_corner_only_opposite_colors_and_bare_king() {
+        let source: Board = "8/8/8/3k4/8/8/8/2B1KB2 w - - 0 1".parse().unwrap();
+        let near: Board = "7k/8/5K2/8/4B3/8/3B4/8 w - - 0 1".parse().unwrap();
+        let source_mirror: Board = "2b1kb2/8/8/8/3K4/8/8/8 b - - 0 1".parse().unwrap();
+        let s = |b: &Board, side| EndgameContext::new(b).two_bishops_corner(side);
+        assert!(s(&near, Color::White) > s(&source, Color::White));
+        assert_eq!(s(&source, Color::White), s(&source_mirror, Color::Black));
+        assert_eq!(s(&source, Color::Black), 0);
+        for fen in [
+            "8/8/8/3k4/8/8/8/1Q2K3 w - - 0 1",
+            "8/8/8/3k4/8/8/8/R3K3 w - - 0 1",
+            "8/8/8/3k4/8/5N2/8/2B1K3 w - - 0 1",
+            "8/8/8/3k4/8/8/8/B1B1KB2 w - - 0 1",
+            "8/8/8/3k4/8/8/P7/2B1KB2 w - - 0 1",
+            "8/8/8/3k4/8/8/8/B1B1K3 w - - 0 1",
+        ] {
+            let b: Board = fen.parse().unwrap();
+            assert_eq!(s(&b, Color::White), 0, "{fen}");
+        }
+    }
+
     #[cfg(feature = "kpk-draw-experiment")]
     #[test]
     fn kpk_corner_guard_matches_independent_state_count() {

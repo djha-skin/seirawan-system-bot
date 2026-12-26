@@ -94,3 +94,43 @@ The separate 41-position ordinary actual-clock regression selected
 These small controlled measurements are not live results, FIDE/Elo ratings,
 or proof of general accuracy. The static source tests, theorem tests, and
 same-binary UCI analysis smoke are included with the release.
+
+## v0.21 basic mate conversion
+
+Unlike the exact draw recognizers above, these two additions are bounded
+positional gradients inside King Position, not outcome proofs. All normal
+legal-move, repetition, stalemate, capture, and fifty-move handling still
+applies. No raw Force values, opening preferences or other evaluation
+terms change.
+
+* **Bishop and knight against a bare king:** exactly four pieces, one
+  bishop and one knight belonging to the same side. The defender's
+  Chebyshev distance to the nearer corner matching the bishop's square
+  color is `d`; add `20 * (7 - d)` centipawns for the attacker.
+  The matching-color corner is the standard forced mating geometry, not
+  a claim that every legal four-piece position wins. Seirawan's
+  *Winning Chess Endings* Chapter 1 covers basic mates (see the publisher
+  excerpt linked above); the complete KBNK lesson was not available in
+  that excerpt. His own
+  [Saint Louis Chess Club curriculum](https://saintlouischessclub.org/wp-content/uploads/2025/02/Yasser-Curriculum-Aug-2019.pdf)
+  pp. 82 and 101 explains driving a lone king from the center while
+  restricting its escapes in basic mates.
+* **Two opposite-colored bishops against a bare king:** exactly four
+  pieces, both bishops of one side and on different square colors.
+  Add `20 * (7 - d)` with `d` the nearer of all four corners, plus
+  `10 * (7 - k)` with `k` the distance between kings. Seirawan's
+  curriculum diagrams 77–79 (pp. 81–83) illustrate this coordinated
+  confinement and use of the supporting king. Same-colored pairs,
+  additional material and all unrelated endings are excluded.
+
+The distances, scales and material guards are implementation choices,
+not published Seirawan numerical weights. Independent pilots used
+ordinary single-threaded actual 1+1 clocks with full game histories,
+against Stockfish at 16,000 nodes per defending move, with Syzygy
+disabled. The KBNK pilot converted seven of seven chosen roots compared
+with one of seven for v0.20; the KBBK pilot converted six of six where
+v0.20 converted three, and reduced attacker moves by six or seven on
+the other three. These practical tests are not an exhaustive mate proof
+or an Elo estimate. Both gradients are default features
+(`kbn-corner-experiment`, `kbb-corner-experiment`); the named feature
+switches preserve build-time ablation.

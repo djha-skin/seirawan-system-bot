@@ -1961,6 +1961,24 @@ impl Search {
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "kbn-corner-experiment")]
+    #[test]
+    fn bishop_knight_corner_does_not_override_terminal_rules() {
+        use super::*;
+        for (fen, expected) in [
+            ("k7/8/K1N5/8/8/B7/8/8 b - - 0 1", 0), // stalemate
+            ("7k/8/5BKN/8/8/8/8/8 b - - 100 50", -MATE), // checkmate before 50-move
+            ("4k3/8/8/8/4K3/5N2/8/2B5 w - - 100 51", 0), // 50-move
+        ] {
+            let b: Board = fen.parse().unwrap();
+            assert_eq!(terminal(&b, &[], 0, b.generate_moves(|_| true)), Some(expected));
+        }
+        let mut b: Board = "8/4Bk2/4N3/8/5K2/8/8/8 b - - 0 1".parse().unwrap();
+        let cap = cozy_chess::util::parse_uci_move(&b, "f7e7").unwrap();
+        b.play(cap);
+        assert!(insufficient(&b));
+        assert_eq!(terminal(&b, &[], 1, b.generate_moves(|_| true)), Some(0));
+    }
     #[test]
     fn analysis_sweep_limited_moves_and_legal_ranked_pvs() {
         use super::*;

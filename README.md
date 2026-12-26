@@ -1068,3 +1068,14 @@ To compare a historical move separately use, e.g.,
 `--score seirawan FEN` and `--terms seirawan FEN` still work and report
 from the side to move. Run `python3 scripts/analysis-smoke.py` after
 building for a headless UCI smoke test.
+
+## v0.21: basic mate conversion
+
+In two exact material families only, King Position now rewards progress
+toward the appropriate mating corner. Bishop and knight prefer either
+corner matching the bishop's color; two opposite-colored bishops prefer
+any corner while bringing their supporting king nearer. No stored mating
+sequences or tablebases are used. Existing search and terminal conditions
+remain responsible for actually finding mate and avoiding draws. Both
+features are enabled by default; the other evaluation and search defaults
+remain unchanged. See [source, scope and validation](docs/endgame-proofs.md#v021-basic-mate-conversion).

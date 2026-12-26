@@ -1264,6 +1264,16 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
         king_safety: king_position(b, &info, c, passers, other_passers)
             - king_position(b, &info, !c, other_passers, passers),
     };
+    #[cfg(feature = "kbn-corner-experiment")]
+    {
+        let context = crate::endgame::EndgameContext::new(b);
+        terms.king_safety += context.bishop_knight_corner(c) - context.bishop_knight_corner(!c);
+    }
+    #[cfg(feature = "kbb-corner-experiment")]
+    {
+        let context = crate::endgame::EndgameContext::new(b);
+        terms.king_safety += context.two_bishops_corner(c) - context.two_bishops_corner(!c);
+    }
     #[cfg(feature = "promotion-route-experiment")]
     {
         let ours = promotion_route_terms(b, &info, c);
