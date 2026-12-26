@@ -854,3 +854,35 @@ tactical regressions and one improvement in the historical audit.
 Aspiration added 7.3% on top of LMR, with all 33 fixed-depth scores matching,
 one tactical improvement and no new regressions, and won 7–5 in a small
 12-game test against LMR alone. These pilots do not establish an Elo gain.
+
+## v0.16.0 guarded null-move pruning and opt-in futility
+
+The five-term evaluation remains entirely classical and unchanged.
+`NullMovePruning` is a UCI check option defaulting to true.
+`FutilityPruning` defaults to false; enable it explicitly for experimental
+play (or build with `--features futility-pruning`). Ponder workers inherit
+the same policy, and switching any search option clears the cached
+search bounds and saved ponder results.
+
+Null-move probes are limited to non-PV interior nodes at depth >=4 with
+static evaluation above the cutoff and sufficient non-pawn material and
+pawns. No probes while in check, near a mate/50-move threshold, en passant,
+or nested in a speculative pass. A fictitious history is isolated from
+the real game history and never stores real transposition bounds. A
+passing-turn fail-high only supplies a lower bound.
+
+Futility skips late quiet frontier/pre-frontier moves when static
+evaluation plus a conservative margin cannot reach alpha. Always search
+at least one real move, preserve checks, captures, promotions, preferred
+and killer moves, check evasions and advanced pawns; never prune within
+a hypothetical null branch or near a mate/50-move boundary.
+
+Both are selective. In the laptop pilot the guarded null variant had
+12–16.5% lower depth-seven time over v0.15, with all 41 historical
+tactical assessments unchanged and a small 7–5 paired match win.
+Futility added 17% speed and won 7.5–4.5 against null-only, but in
+historical game 1qpT1Z65, position before 19...Be7, it missed a forced
+mate that 19...f5 avoided at a 0.5-second, one-core limit. Therefore
+futility is opt-in only, and no Elo improvement is claimed. The combined
+experimental build took 29.6% less fixed-depth time versus v0.15 on the
+laptop, gaining a ply in 6/55 equal-clock searches with none lost.

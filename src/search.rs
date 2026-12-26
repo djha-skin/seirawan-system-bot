@@ -3,7 +3,7 @@ use crate::clock::{AdaptivePlan, MoveStability, TimeTarget, SEARCH_RESERVE_MS};
 use crate::eval::{evaluate, insufficient, Mode, PawnCache, VALUES};
 use crate::tt::{Bound, Entry, Key, Table};
 use cozy_chess::util::display_uci_move;
-use cozy_chess::{Board, Color, Move, Piece};
+use cozy_chess::{Board, Color, Move, Piece, Rank};
 use std::{
     collections::HashMap,
     sync::{
@@ -185,6 +185,12 @@ pub struct Search {
     lazy_preferred: bool,
     lmr: bool,
     aspiration: bool,
+    null_pruning: bool,
+    in_null_probe: bool,
+    pub null_tries: u64,
+    pub null_cutoffs: u64,
+    futility: bool,
+    pub futility_skipped: u64,
     pub aspiration_tries: u64,
     pub aspiration_low: u64,
     pub aspiration_high: u64,
@@ -234,6 +240,12 @@ impl Search {
             lazy_preferred: true,
             lmr: cfg!(feature = "lmr-experiment"),
             aspiration: cfg!(feature = "aspiration-experiment"),
+            null_pruning: cfg!(feature = "null-pruning"),
+            in_null_probe: false,
+            null_tries: 0,
+            null_cutoffs: 0,
+            futility: cfg!(feature = "futility-pruning"),
+            futility_skipped: 0,
             aspiration_tries: 0,
             aspiration_low: 0,
             aspiration_high: 0,
@@ -269,6 +281,11 @@ impl Search {
     pub fn with_search_options(mut self, lmr: bool, aspiration: bool) -> Self {
         self.lmr = lmr;
         self.aspiration = aspiration;
+        self
+    }
+    pub fn with_pruning_options(mut self, null_pruning: bool, futility: bool) -> Self {
+        self.null_pruning = null_pruning;
+        self.futility = futility;
         self
     }
     pub fn with_table(mut self, table: Option<Arc<Table>>) -> Self {
@@ -569,6 +586,28 @@ impl Search {
         }
     }
 
+    fn null_eligible(&self, b: &Board, depth: usize, alpha: i32, beta: i32) -> bool {
+        if !self.null_pruning
+            || self.in_null_probe
+            || depth < 4
+            || alpha + 1 != beta
+            || beta.abs() >= MATE - 1000
+            || !b.checkers().is_empty()
+            || b.halfmove_clock() as usize + depth + Q_HARD_PLIES + 1 >= 100
+            || b.en_passant().is_some()
+        {
+            return false;
+        }
+        let own = b.colors(b.side_to_move());
+        let pieces = own
+            & (b.pieces(Piece::Knight)
+                | b.pieces(Piece::Bishop)
+                | b.pieces(Piece::Rook)
+                | b.pieces(Piece::Queen));
+        // Be deliberately conservative about zugzwang-prone endings.
+        pieces.len() >= 2 && (own & b.pieces(Piece::Pawn)).len() >= 2
+    }
+
     fn negamax(
         &mut self,
         b: &Board,
@@ -593,10 +632,16 @@ impl Search {
             };
         }
         let key = b.hash();
-        let tt_key = self
-            .table
-            .as_ref()
-            .map(|_| Key::new(b, hist, self.mode, self.quiescence));
+        // A fictitious pass is not part of the real game history; its
+        // subtree must not read or poison real transposition bounds.
+        let tt_key = if self.in_null_probe {
+            None
+        } else {
+            self.table
+                .as_ref()
+                .map(|_| Key::new(b, hist, self.mode, self.quiescence))
+        };
+
         let entry = tt_key.and_then(|k| self.table.as_ref()?.probe(k));
         if let Some(entry) = entry {
             self.tt_hits += 1;
@@ -624,6 +669,38 @@ impl Search {
                 None
             }
         });
+        if self.null_eligible(b, depth, alpha, beta) && self.static_score(b) >= beta + 12 {
+            if let Some(v) = terminal(b, hist, ply, b.generate_moves(|_| true)) {
+                return Ok(v);
+            }
+            if let Some(passed) = b.null_move() {
+                self.null_tries += 1;
+                self.in_null_probe = true;
+                // History starts after the imaginary pass; never count that
+                // pass as an actual repetition in the real game history.
+                let mut fictitious = vec![passed.clone()];
+                let probe =
+                    self.negamax(&passed, &mut fictitious, depth - 3, -beta, -alpha, ply + 1);
+                self.in_null_probe = false;
+                let value = -probe?;
+                if value >= beta && value.abs() < MATE - 1000 {
+                    self.null_cutoffs += 1;
+                    if let (Some(table), Some(key)) = (&self.table, tt_key) {
+                        // Lower bound only, no fake move or fictitious PV.
+                        table.store(Entry::new(
+                            key,
+                            depth,
+                            Bound::Lower,
+                            beta,
+                            pref,
+                            self.generation,
+                            ply,
+                        ));
+                    }
+                    return Ok(beta);
+                }
+            }
+        }
         // At an interior null-window node, the legal TT/preferred move was
         // already first in the eager ordering. Search it directly: if it
         // proves a cutoff, no other children need to be built or sorted.
@@ -662,8 +739,46 @@ impl Search {
             }
             moves
         };
+        // Conservative frontier (120 cp) and pre-frontier (240 cp)
+        // futility. At least one real move is always searched. No shortening
+        // checking, capturing, promoting, preferred, killer or advanced pawn
+        // moves; never in check, on a PV, or inside a fictitious null probe.
+        let futile = self.futility
+            && !self.in_null_probe
+            && !moves.is_empty()
+            && depth <= 2
+            && original_alpha + 1 == beta
+            && original_alpha.abs() < MATE - 1000
+            && b.checkers().is_empty()
+            && b.halfmove_clock() as usize + depth + Q_HARD_PLIES < 100
+            && !(b.colors(b.side_to_move())
+                & (b.pieces(Piece::Knight)
+                    | b.pieces(Piece::Bishop)
+                    | b.pieces(Piece::Rook)
+                    | b.pieces(Piece::Queen)))
+            .is_empty()
+            && self.static_score(b) + 120 * depth as i32 <= original_alpha;
         for (ordinal, m) in moves.into_iter().enumerate() {
             let index = ordinal + usize::from(early.is_some());
+            let advanced_pawn = b.piece_on(m.mv.from) == Some(Piece::Pawn)
+                && match b.side_to_move() {
+                    Color::White => m.mv.to.rank() >= Rank::Sixth,
+                    Color::Black => m.mv.to.rank() <= Rank::Third,
+                };
+            if futile
+                && index > 0
+                && best_move.is_some()
+                && !m.key.2
+                && !m.key.0
+                && m.key.4 == 0
+                && !advanced_pawn
+            {
+                self.futility_skipped += 1;
+                // Fail-low only: a deliberately selective estimate, never
+                // report a skipped move as an exact PV or lower bound.
+                best = best.max(original_alpha);
+                continue;
+            }
             hist.push(m.child.clone());
             // Principal variation search: later moves only need to prove
             // they can improve alpha. Re-search any promising non-cutoff
@@ -673,6 +788,7 @@ impl Search {
             // A shallow fail-high is NOT trusted: prove it again at full depth.
             // A shallow fail-low is selective, so it may miss a deeper tactic.
             let reduce = self.lmr
+                && !self.in_null_probe
                 && depth >= 3
                 && index >= 4
                 && original_alpha + 1 == beta
@@ -1096,6 +1212,8 @@ impl Search {
                 worker.pvs = self.pvs;
                 worker.lazy_preferred = self.lazy_preferred;
                 worker.lmr = self.lmr;
+                worker.null_pruning = self.null_pruning;
+                worker.futility = self.futility;
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
                 worker.table = self.table.clone();
@@ -1160,6 +1278,9 @@ impl Search {
             .sum::<u64>();
         self.lmr_tried += workers.iter().map(|w| w.lmr_tried).sum::<u64>();
         self.lmr_researched += workers.iter().map(|w| w.lmr_researched).sum::<u64>();
+        self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
+        self.null_cutoffs += workers.iter().map(|w| w.null_cutoffs).sum::<u64>();
+        self.futility_skipped += workers.iter().map(|w| w.futility_skipped).sum::<u64>();
         result.nodes = self.nodes;
         result.qnodes = self.qnodes;
         result
@@ -1270,6 +1391,62 @@ mod tests {
         .run(b, &[], |_| {})
     }
     #[test]
+    fn futility_skips_only_late_quiets_outside_check() {
+        let b = Board::default();
+        let make = || {
+            let mut s = Search::new(
+                Mode::Material,
+                1,
+                None,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                true,
+                true,
+            );
+            s.futility = true;
+            s.null_pruning = false;
+            s.lmr = false;
+            s
+        };
+        let mut s = make();
+        let r = s.negamax(&b, &mut vec![b.clone()], 1, 250, 251, 1).unwrap();
+        assert!(r < 251 && s.futility_skipped > 0 && s.nodes >= 2);
+        let checked: Board = "4r1k1/8/8/8/4K3/8/3N4/8 w - - 0 1".parse().unwrap();
+        let mut s = make();
+        let _ = s
+            .negamax(&checked, &mut vec![checked.clone()], 1, 999, 1000, 1)
+            .unwrap();
+        assert_eq!(s.futility_skipped, 0);
+    }
+    #[test]
+    fn null_probe_is_selective_and_avoids_zugzwang_and_fake_history() {
+        let b = Board::default();
+        let mut s = Search::new(
+            Mode::Material,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        )
+        .with_table(Some(Arc::new(Table::new(1))));
+        s.null_pruning = true;
+        let mut hist = vec![b.clone()];
+        let value = s.negamax(&b, &mut hist, 4, -201, -200, 1).unwrap();
+        assert_eq!(value, -200);
+        assert_eq!(s.null_tries, 1);
+        assert_eq!(s.null_cutoffs, 1);
+        assert_eq!(hist, vec![b.clone()]);
+        assert!(!s.in_null_probe);
+        assert_eq!(s.pv_lines[1].len(), 0);
+        let pawn: Board = "4k3/8/4p3/3pP3/3P4/2K5/8/8 w - - 0 1".parse().unwrap();
+        assert!(!s.null_eligible(&pawn, 4, -201, -200));
+        let check: Board = "4r1k1/8/8/8/4K3/8/8/8 w - - 0 1".parse().unwrap();
+        assert!(!s.null_eligible(&check, 4, -201, -200));
+        assert!(!s.null_eligible(&b, 4, MATE - 2, MATE - 1));
+    }
+    #[test]
     fn aspiration_recovers_high_low_and_preserves_previous_on_stop() {
         let b = Board::default();
         let mv = legal_moves(&b)[0];
@@ -1298,6 +1475,8 @@ mod tests {
                     .with_seed(Some(seed));
                     s.aspiration = aspiration;
                     s.lmr = false;
+                    s.null_pruning = false;
+                    s.futility = false;
                     s
                 };
                 let mut a = make(true);

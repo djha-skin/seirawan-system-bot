@@ -1,6 +1,6 @@
 [package]
 name = "seirawan-system"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "A transparent UCI chess engine based on Yasser Seirawan’s positional principles"
@@ -11,9 +11,11 @@ categories = ["games", "command-line-utilities"]
 include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "tests/source-aligned-king-v012.tsv", "tests/source-aligned-space-v013.tsv", "tests/source-aligned-time-v014.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
 
 [features]
-default = ["lmr-experiment", "aspiration-experiment"]
+default = ["lmr-experiment", "aspiration-experiment", "null-pruning"]
 lmr-experiment = []
 aspiration-experiment = []
+null-pruning = []
+futility-pruning = []
 
 [dependencies]
 cozy-chess = "=0.3.4"

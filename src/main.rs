@@ -257,6 +257,8 @@ fn main() {
     let mut adaptive_enabled = false;
     let mut lmr = cfg!(feature = "lmr-experiment");
     let mut aspiration = cfg!(feature = "aspiration-experiment");
+    let mut null_pruning = cfg!(feature = "null-pruning");
+    let mut futility = cfg!(feature = "futility-pruning");
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -305,6 +307,14 @@ fn main() {
                     "option name AspirationWindows type check default {}",
                     cfg!(feature = "aspiration-experiment")
                 ));
+                emit(&format!(
+                    "option name NullMovePruning type check default {}",
+                    cfg!(feature = "null-pruning")
+                ));
+                emit(&format!(
+                    "option name FutilityPruning type check default {}",
+                    cfg!(feature = "futility-pruning")
+                ));
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
                 emit("option name AdaptiveTime type check default false");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
@@ -343,13 +353,15 @@ fn main() {
                                     adaptive_enabled = enable;
                                 }
                             }
-                            "LateMoveReductions" | "AspirationWindows" => {
+                            "LateMoveReductions" | "AspirationWindows" | "NullMovePruning"
+                            | "FutilityPruning" => {
                                 if val == "true" || val == "false" {
                                     let enabled = val == "true";
-                                    let option = if k == "LateMoveReductions" {
-                                        &mut lmr
-                                    } else {
-                                        &mut aspiration
+                                    let option = match k.as_str() {
+                                        "LateMoveReductions" => &mut lmr,
+                                        "AspirationWindows" => &mut aspiration,
+                                        "NullMovePruning" => &mut null_pruning,
+                                        _ => &mut futility,
                                     };
                                     if *option != enabled {
                                         *option = enabled;
@@ -487,6 +499,7 @@ fn main() {
                         threads,
                         q,
                         (lmr, aspiration),
+                        (null_pruning, futility),
                         table.clone(),
                     ));
                     continue;
@@ -646,6 +659,7 @@ fn main() {
                     let mut s = Search::new(current_mode, maxdepth, nodes, time, cancel, qq, true)
                         .with_threads(threads)
                         .with_search_options(lmr, aspiration)
+                        .with_pruning_options(null_pruning, futility)
                         .with_table(shared_table.clone())
                         .with_seed(seed);
                     if let Some(plan) = adaptive_plan {
@@ -678,9 +692,9 @@ fn main() {
                         }
                     });
                     emit(&format!(
-                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {} aspiration tried {} low {} high {}",
+                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {} aspiration tried {} low {} high {} null tried {} cutoffs {} futile skipped {}",
                         s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs,
-                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched, s.aspiration_tries, s.aspiration_low, s.aspiration_high
+                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched, s.aspiration_tries, s.aspiration_low, s.aspiration_high, s.null_tries, s.null_cutoffs, s.futility_skipped
                     ));
                     if let (Some(plan), Some(target)) = (adaptive_plan, s.adaptive_target()) {
                         settle_clock(
