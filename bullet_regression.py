@@ -2,7 +2,7 @@
 """Cold-position 1+1 UCI clock tactical regression. No network or live play.
 
 Every case uses real wtime/btime/winc/binc, the engine's own geometric
-budget, adaptive time policy, and 3 workers. Historical move number is
+budget, adaptive time policy, and one worker by default (configurable). Historical move number is
 retained; simulated clocks are the nominal geometric remaining balance
 minus the live bridge's 500 ms overhead. Each case has a cold bank/no
 ponder/book, deliberately not claiming exact clocks from a real bullet game.
@@ -42,8 +42,8 @@ def atomic(path, rows):
     temp.write_text(json.dumps(rows, indent=2)+'\n')
     temp.replace(path)
 
-def setup(engine, options):
-    config=dict(EvalMode='seirawan', OwnBook=False, Threads=3, Hash=16,
+def setup(engine, options, threads=1):
+    config=dict(EvalMode='seirawan', OwnBook=False, Threads=threads, Hash=16,
                 MaxDepth=12, Quiescence=True, AdaptiveTime=True,
                 InitialTimeMs=BASE_MS, IncrementMs=INCREMENT_MS)
     config.update(options)
@@ -75,11 +75,11 @@ def one(engine, board):
                   reason=target[2] if target else None,used_ms=int(target[3]) if target else None,
                   wall_ms=elapsed,diagnostics=strings)
 
-def tactical(before, after, corpus, out, before_options=None, after_options=None):
+def tactical(before, after, corpus, out, before_options=None, after_options=None, threads=1):
     records=[json.loads(line) for line in corpus.read_text().splitlines()]
     rows=[];out.parent.mkdir(parents=True,exist_ok=True)
     with chess.engine.SimpleEngine.popen_uci([before]) as a, chess.engine.SimpleEngine.popen_uci([after]) as b, chess.engine.SimpleEngine.popen_uci(['/usr/bin/stockfish']) as sf:
-        setup(a,before_options or {});setup(b,after_options or {})
+        setup(a,before_options or {},threads);setup(b,after_options or {},threads)
         sf.configure(dict(Threads=1,Hash=32))
         for i,r in enumerate(records):
             with (corpus.parent/(r['id']+'.pgn')).open() as f:g=chess.pgn.read_game(f)
@@ -87,7 +87,7 @@ def tactical(before, after, corpus, out, before_options=None, after_options=None
             for m in list(g.mainline_moves())[:r['ply']]:board.push(m)
             assert board.fen()==r['fen']
             white,black,budget=clock_for(board)
-            row=dict(fen=board.fen(),game=r['id'],ply=r['ply'],clock='1+1',wtime_ms=white,btime_ms=black,soft_budget_ms=budget)
+            row=dict(fen=board.fen(),game=r['id'],ply=r['ply'],clock='1+1',threads=threads,wtime_ms=white,btime_ms=black,soft_budget_ms=budget)
             infos={}
             for name,e in ([('control',a),('candidate',b)] if i%2==0 else [('candidate',b),('control',a)]):
                 infos[name]=one(e,board)
@@ -107,7 +107,8 @@ if __name__=='__main__':
     p.add_argument('--before',required=True);p.add_argument('--after',required=True)
     p.add_argument('--corpus',required=True,type=pathlib.Path);p.add_argument('--out',required=True,type=pathlib.Path)
     p.add_argument('--futility-ab',action='store_true',help='Hold null move on, toggle futility off/on')
+    p.add_argument('--threads',type=int,default=1,choices=range(1,65))
     a=p.parse_args()
     tactical(a.before,a.after,a.corpus,a.out,
              {'NullMovePruning':True,'FutilityPruning':False} if a.futility_ab else {},
-             {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {})
+             {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {},threads=a.threads)

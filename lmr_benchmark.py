@@ -71,13 +71,13 @@ def match(control,candidate,out,seconds,pairs):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--before',required=True);p.add_argument('--after',required=True)
-    p.add_argument('--out',required=True,type=pathlib.Path);p.add_argument('--corpus',type=pathlib.Path);p.add_argument('--seconds',type=float,help="Legacy fixed thinking time. Tactical regression defaults to real 1+1 clocks.");p.add_argument('--pairs',type=int,default=6);p.add_argument('--futility-ab',action='store_true');a=p.parse_args()
+    p.add_argument('--out',required=True,type=pathlib.Path);p.add_argument('--corpus',type=pathlib.Path);p.add_argument('--seconds',type=float,help="Legacy fixed thinking time. Tactical regression defaults to real 1+1 clocks.");p.add_argument('--pairs',type=int,default=6);p.add_argument('--futility-ab',action='store_true');p.add_argument('--threads',type=int,default=1,choices=range(1,65),help='1+1 tactical regression workers');a=p.parse_args()
     if a.corpus:
         if a.seconds is None:
             from bullet_regression import tactical as bullet_tactical
             bullet_tactical(a.before,a.after,a.corpus,a.out,
                            {'NullMovePruning':True,'FutilityPruning':False} if a.futility_ab else {},
-                           {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {})
+                           {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {},threads=a.threads)
         else:
             if a.futility_ab: p.error('--futility-ab uses real 1+1 tactical clocks')
             tactical(a.before,a.after,a.corpus,a.out,a.seconds)
