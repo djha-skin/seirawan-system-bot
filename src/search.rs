@@ -959,7 +959,7 @@ impl Search {
         history: i32,
         protect_history: bool,
     ) -> usize {
-        let extra = depth >= 5 && index >= 6 && depth * (index + 1) >= 50;
+        let extra = depth >= 6 && index >= 8 && depth * (index + 1) >= 70;
         let promising = protect_history && history >= 4 * (depth * depth) as i32;
         1 + usize::from(extra && !promising)
     }
@@ -1840,7 +1840,7 @@ mod tests {
             for index in 4..128 {
                 let r = Search::adaptive_reduction(depth, index, 0, false);
                 assert!((1..=2).contains(&r) && r < depth - 1);
-                if depth < 5 || index < 6 || depth * (index + 1) < 50 {
+                if depth < 6 || index < 8 || depth * (index + 1) < 70 {
                     assert_eq!(r, 1)
                 }
                 assert_eq!(
@@ -1849,8 +1849,8 @@ mod tests {
                 );
             }
         }
-        assert_eq!(Search::adaptive_reduction(5, 9, 0, false), 2);
-        assert_eq!(Search::adaptive_reduction(7, 7, 0, false), 2);
+        assert_eq!(Search::adaptive_reduction(6, 11, 0, false), 2);
+        assert_eq!(Search::adaptive_reduction(7, 9, 0, false), 2);
     }
 
     #[test]
