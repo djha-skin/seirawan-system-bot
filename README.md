@@ -925,3 +925,44 @@ low-clock tests reached an extra ply; one improved, one worsened.
 Identical-depth analysis of the latter confirmed that all versions
 choose the same inferior move at depth 9 and 10. No Elo claim.
 See the repository benchmark notes for protocols and limitations.
+
+## v0.19.0 selective search optimization
+
+The source-aligned five-term evaluator is unchanged. The late-move
+reduction can now shorten a low-history quiet move by two plies only
+at sufficiently deep, late-ranked null-window nodes (depth ≥ 6,
+zero-based rank ≥ 8, depth × (rank + 1) ≥ 70). A promising history
+score retains the original one-ply reduction; all fail-highs are
+re-searched at full depth.
+
+Guarded reverse futility pruning is distinct from ordinary futility:
+at depth 1–2 a non-PV position whose static score exceeds beta by
+180 centipawns per remaining ply can return the lower bound after
+checking legal terminal and draw rules. It excludes thin-material,
+check, near-mate, en-passant, near-fifty-move and fictitious null-probe
+positions. `ReverseFutilityPruning` can be switched independently
+through UCI; ordinary `FutilityPruning` remains off by default.
+Both rules remain selective, not exact minimax transformations.
+The standard portable build remains `cargo build --release --locked`.
+
+### Optional CPU-specific profile-guided build
+
+The local executable can be optimized from representative completed
+PGN games, without changing the evaluation or search policy. Install
+Rust's matching LLVM tools and Python chess first:
+
+```sh
+rustup component add llvm-tools
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+PYTHON=.venv/bin/python PGO_CPU=cortex-a72 scripts/build-pgo.sh games/*.pgn
+```
+
+Use `PGO_CPU=native` on another CPU, and optionally `PGO_JOBS` for build
+parallelism. The binary is `target/pgo/seirawan-system`; the ordinary
+portable release executable is untouched. The script samples real legal
+positions, trains an instrumented executable, quits it gracefully to
+flush the LLVM counters, and compiles that exact source revision again
+with the merged profile. Re-run for each new revision; never reuse an
+incompatible old profile. Intermediate builds are kept under
+`target/pgo/run.*` for provenance and can be removed after validation.

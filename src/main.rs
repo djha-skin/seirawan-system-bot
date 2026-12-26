@@ -259,6 +259,7 @@ fn main() {
     let mut aspiration = cfg!(feature = "aspiration-experiment");
     let mut null_pruning = cfg!(feature = "null-pruning");
     let mut futility = cfg!(feature = "futility-pruning");
+    let mut reverse_futility = cfg!(feature = "reverse-futility-experiment");
     let mut depth = 12usize;
     let mut threads = 1usize;
     let mut table = Some(Arc::new(Table::new(16)));
@@ -315,6 +316,10 @@ fn main() {
                     "option name FutilityPruning type check default {}",
                     cfg!(feature = "futility-pruning")
                 ));
+                emit(&format!(
+                    "option name ReverseFutilityPruning type check default {}",
+                    cfg!(feature = "reverse-futility-experiment")
+                ));
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
                 emit("option name AdaptiveTime type check default false");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
@@ -353,14 +358,18 @@ fn main() {
                                     adaptive_enabled = enable;
                                 }
                             }
-                            "LateMoveReductions" | "AspirationWindows" | "NullMovePruning"
-                            | "FutilityPruning" => {
+                            "LateMoveReductions"
+                            | "AspirationWindows"
+                            | "NullMovePruning"
+                            | "FutilityPruning"
+                            | "ReverseFutilityPruning" => {
                                 if val == "true" || val == "false" {
                                     let enabled = val == "true";
                                     let option = match k.as_str() {
                                         "LateMoveReductions" => &mut lmr,
                                         "AspirationWindows" => &mut aspiration,
                                         "NullMovePruning" => &mut null_pruning,
+                                        "ReverseFutilityPruning" => &mut reverse_futility,
                                         _ => &mut futility,
                                     };
                                     if *option != enabled {
@@ -499,7 +508,7 @@ fn main() {
                         threads,
                         q,
                         (lmr, aspiration),
-                        (null_pruning, futility),
+                        (null_pruning, futility, reverse_futility),
                         table.clone(),
                     ));
                     continue;
@@ -660,6 +669,7 @@ fn main() {
                         .with_threads(threads)
                         .with_search_options(lmr, aspiration)
                         .with_pruning_options(null_pruning, futility)
+                        .with_reverse_futility(reverse_futility)
                         .with_table(shared_table.clone())
                         .with_seed(seed);
                     if let Some(plan) = adaptive_plan {

@@ -439,6 +439,7 @@ pub struct Search {
     pub null_cutoffs: u64,
     futility: bool,
     pub futility_skipped: u64,
+    reverse_futility: bool,
     pub reverse_futility_cutoffs: u64,
     pub candidates_generated: Cell<u64>,
     pub children_built: Cell<u64>,
@@ -506,6 +507,7 @@ impl Search {
             null_cutoffs: 0,
             futility: cfg!(feature = "futility-pruning"),
             futility_skipped: 0,
+            reverse_futility: cfg!(feature = "reverse-futility-experiment"),
             reverse_futility_cutoffs: 0,
             candidates_generated: Cell::new(0),
             children_built: Cell::new(0),
@@ -558,6 +560,10 @@ impl Search {
     pub fn with_pruning_options(mut self, null_pruning: bool, futility: bool) -> Self {
         self.null_pruning = null_pruning;
         self.futility = futility;
+        self
+    }
+    pub fn with_reverse_futility(mut self, enabled: bool) -> Self {
+        self.reverse_futility = enabled;
         self
     }
     pub fn with_table(mut self, table: Option<Arc<Table>>) -> Self {
@@ -954,9 +960,9 @@ impl Search {
     // Reverse futility (static null-move pruning): a shallow, non-PV
     // node far above beta may fail high without exploring every reply.
     // Material guard deliberately excludes thin endgames and zugzwang.
-    #[cfg(any(test, feature = "reverse-futility-experiment"))]
     fn reverse_futility_eligible(&self, b: &Board, depth: usize, alpha: i32, beta: i32) -> bool {
-        if !self.null_pruning
+        if !self.reverse_futility
+            || !self.null_pruning
             || !self.lmr
             || !self.quiescence
             || self.in_null_probe
@@ -1054,7 +1060,6 @@ impl Search {
                 None
             }
         });
-        #[cfg(feature = "reverse-futility-experiment")]
         if self.reverse_futility_eligible(b, depth, alpha, beta)
             && self.static_score(b) >= beta + 180 * depth as i32
         {
@@ -1644,6 +1649,7 @@ impl Search {
                 worker.lmr = self.lmr;
                 worker.null_pruning = self.null_pruning;
                 worker.futility = self.futility;
+                worker.reverse_futility = self.reverse_futility;
                 worker.deadline = self.deadline;
                 worker.shared_nodes = self.shared_nodes.clone();
                 worker.table = self.table.clone();
@@ -1892,6 +1898,7 @@ mod tests {
             true,
             true,
         );
+        s.reverse_futility = true;
         s.null_pruning = true;
         s.lmr = true;
         assert!(s.reverse_futility_eligible(&b, 2, -401, -400));
@@ -1905,7 +1912,6 @@ mod tests {
         s.in_null_probe = true;
         assert!(!s.reverse_futility_eligible(&b, 1, -401, -400));
         s.in_null_probe = false;
-        #[cfg(feature = "reverse-futility-experiment")]
         {
             let mut hist = vec![b.clone()];
             assert_eq!(s.negamax(&b, &mut hist, 2, -401, -400, 1).unwrap(), -400);
