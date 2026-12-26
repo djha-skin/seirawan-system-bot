@@ -886,3 +886,23 @@ mate that 19...f5 avoided at a 0.5-second, one-core limit. Therefore
 futility is opt-in only, and no Elo improvement is claimed. The combined
 experimental build took 29.6% less fixed-depth time versus v0.15 on the
 laptop, gaining a ply in 6/55 equal-clock searches with none lost.
+
+## v0.17.0 exact search/evaluation speedups
+
+Three independent optimizations are now default build features:
+deferred child board construction (exact geometric check classification,
+with castling/en-passant fallback); bitboard pawn-file and king-distance
+evaluation; and a bounded, collision-verified static evaluation memo.
+These do not change Seirawan's evaluation weights or the search ordering.
+Null-move pruning remains default on, futility default off.
+
+On the laptop, the combined experimental build used 16.8% less CPU at
+fixed depth than v0.16.0, with identical moves, scores and node counts
+on all 33 paired searches. At single-thread 1+1 timing, eight of 41
+historical positions completed one or more additional plies and none
+lost depth; two oracle losses improved, one worsened by six centipawns,
+and no new forced-mate losses appeared. Another 16 severe-time-pressure
+tests matched moves and depths. See the repository's
+`staged-children-benchmark.md`, `exact-eval-stack-benchmark.md`, and
+`bullet-regression-v016.md` for protocols and limitations.
+These are speed measurements, not an Elo claim.
