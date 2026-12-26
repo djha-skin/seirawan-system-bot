@@ -827,7 +827,9 @@ impl Search {
         }
         while r.pv.len < r.depth.min(MAX_PV) {
             let key = Key::new(&board, &path, self.mode, self.quiescence);
-            let Some(entry) = table.probe(key) else { break };
+            let Some(entry) = table.probe_for_depth(key, r.depth - r.pv.len) else {
+                break;
+            };
             if entry.key != key
                 || entry.bound != Bound::Exact
                 || entry.depth as usize != r.depth - r.pv.len
@@ -899,7 +901,7 @@ impl Search {
                 .map(|_| Key::new(b, hist, self.mode, self.quiescence))
         };
 
-        let entry = tt_key.and_then(|k| self.table.as_ref()?.probe(k));
+        let entry = tt_key.and_then(|k| self.table.as_ref()?.probe_for_depth(k, depth));
         if let Some(entry) = entry {
             self.tt_hits += 1;
             if entry.generation != self.generation {

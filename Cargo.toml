@@ -21,6 +21,8 @@ bitboard-eval-experiment = []
 fast-eval-cache-experiment = []
 staged-picker-experiment = []
 incremental-eval-experiment = []
+tt-cluster-experiment = []
+tt-recent-experiment = ["tt-cluster-experiment"]
 
 [dependencies]
 cozy-chess = "=0.3.4"
