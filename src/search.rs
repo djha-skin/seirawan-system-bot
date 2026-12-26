@@ -23,6 +23,7 @@ const ROOT_PROOF_MIN_SCORE: i32 = 150;
 const ROOT_PROOF_PLIES: usize = 14;
 const ROOT_PROOF_NODES: usize = 256;
 const MAX_PV: usize = 24;
+const ASPIRATION_HALF_WIDTH: i32 = 24;
 /// Principal moves followed by the completed ordinary search. A short line
 /// is possible after a terminal position or an exact TT hit with a missing
 /// tail; never invent a move to fill the requested depth.
@@ -183,6 +184,10 @@ pub struct Search {
     pvs: bool,
     lazy_preferred: bool,
     lmr: bool,
+    aspiration: bool,
+    pub aspiration_tries: u64,
+    pub aspiration_low: u64,
+    pub aspiration_high: u64,
     pub lmr_tried: u64,
     pub lmr_researched: u64,
     pub lazy_preferred_tried: u64,
@@ -228,6 +233,10 @@ impl Search {
             pvs: true,
             lazy_preferred: true,
             lmr: cfg!(feature = "lmr-experiment"),
+            aspiration: cfg!(feature = "aspiration-experiment"),
+            aspiration_tries: 0,
+            aspiration_low: 0,
+            aspiration_high: 0,
             lmr_tried: 0,
             lmr_researched: 0,
             lazy_preferred_tried: 0,
@@ -874,6 +883,69 @@ impl Search {
         }
     }
 
+    fn aspiration_window(&mut self, previous: SearchResult, depth: usize) -> (i32, i32) {
+        if self.aspiration
+            && depth >= 4
+            && previous.depth + 1 == depth
+            && !previous.upper_bound
+            && previous.score.abs() < MATE - 1000
+        {
+            self.aspiration_tries += 1;
+            (
+                previous.score - ASPIRATION_HALF_WIDTH,
+                previous.score + ASPIRATION_HALF_WIDTH,
+            )
+        } else {
+            (-MATE, MATE)
+        }
+    }
+    fn aspiration_failed(&mut self, score: i32, alpha: i32, beta: i32) -> bool {
+        if alpha == -MATE && beta == MATE {
+            return false;
+        }
+        if score <= alpha {
+            self.aspiration_low += 1;
+            true
+        } else if score >= beta {
+            self.aspiration_high += 1;
+            true
+        } else {
+            false
+        }
+    }
+    fn root_serial_window(
+        &mut self,
+        moves: &[Candidate],
+        hist: &mut Vec<Board>,
+        depth: usize,
+        mut alpha: i32,
+        beta: i32,
+    ) -> Result<(usize, i32, PvLine), Stopped> {
+        let mut best = (0, -MATE, PvLine::default());
+        for (index, m) in moves.iter().enumerate() {
+            hist.push(m.child.clone());
+            let score = if self.pvs && index > 0 && alpha + 1 < beta {
+                match self.negamax(&m.child, hist, depth - 1, -alpha - 1, -alpha, 1) {
+                    Ok(v) if -v > alpha && -v < beta => {
+                        self.negamax(&m.child, hist, depth - 1, -beta, -alpha, 1)
+                    }
+                    result => result,
+                }
+            } else {
+                self.negamax(&m.child, hist, depth - 1, -beta, -alpha, 1)
+            };
+            hist.pop();
+            let score = -score?;
+            if index == 0 || score > best.1 {
+                best = (index, score, self.root_pv(m.mv));
+            }
+            alpha = alpha.max(score);
+            if alpha >= beta {
+                break;
+            }
+        }
+        Ok(best)
+    }
     // Each worker keeps its evaluation cache and move-ordering heuristics
     // across iterative-deepening rounds. The optional transposition table
     // is shared through short, sharded locks; static and preferred caches stay private.
@@ -884,6 +956,7 @@ impl Search {
         depth: usize,
         next: &AtomicUsize,
         alpha: &AtomicI32,
+        beta: i32,
     ) -> Result<Vec<(usize, i32, PvLine)>, Stopped> {
         let mut hist = history.to_vec();
         let mut scores = Vec::new();
@@ -894,14 +967,68 @@ impl Search {
             };
             // Search one point below the shared best so a tied move is exact,
             // not merely an upper bound. Preserve root ordering on exact ties.
-            let bound = (alpha.load(Ordering::Relaxed) - 1).max(-MATE);
+            let shared = alpha.load(Ordering::Relaxed);
+            // A worker's fail-high already proves this aspiration attempt
+            // failed; remaining jobs can be skipped, never accepted as exact.
+            if shared >= beta {
+                return Ok(scores);
+            }
+            let bound = (shared - 1).max(-MATE);
             hist.push(m.child.clone());
-            let score = self.negamax(&m.child, &mut hist, depth - 1, -MATE, -bound, 1);
+            let score = self.negamax(&m.child, &mut hist, depth - 1, -beta, -bound, 1);
             hist.pop();
             let score = -score?;
             alpha.fetch_max(score, Ordering::Relaxed);
             scores.push((i, score, self.root_pv(m.mv)));
         }
+    }
+    fn root_parallel_window(
+        &mut self,
+        workers: &mut [Self],
+        moves: &[Candidate],
+        hist: &mut Vec<Board>,
+        depth: usize,
+        lower: i32,
+        beta: i32,
+    ) -> Result<(usize, i32, PvLine), Stopped> {
+        // Young brothers wait: establish a PV score or bound first.
+        hist.push(moves[0].child.clone());
+        let first_score = self.negamax(&moves[0].child, hist, depth - 1, -beta, -lower, 1);
+        hist.pop();
+        let first_score = -first_score?;
+        let first_pv = self.root_pv(moves[0].mv);
+        if first_score >= beta {
+            return Ok((0, first_score, first_pv));
+        }
+        let next = AtomicUsize::new(1);
+        let alpha = AtomicI32::new(first_score.max(lower));
+        let scores = thread::scope(|scope| {
+            let mut jobs = Vec::new();
+            for worker in workers {
+                let (moves, hist, next, alpha) = (moves, &*hist, &next, &alpha);
+                jobs.push(
+                    scope.spawn(move || worker.root_jobs(moves, hist, depth, next, alpha, beta)),
+                );
+            }
+            let own = self.root_jobs(moves, hist, depth, &next, &alpha, beta);
+            let mut all = own;
+            for job in jobs {
+                match (all.as_mut(), job.join().expect("root worker panicked")) {
+                    (Ok(a), Ok(mut scores)) => a.append(&mut scores),
+                    (_, Err(e)) => all = Err(e),
+                    _ => {}
+                }
+            }
+            all
+        });
+        let scores = scores?;
+        let mut best = (0, first_score, first_pv);
+        for (i, score, pv) in scores {
+            if score > best.1 || (score == best.1 && i < best.0) {
+                best = (i, score, pv);
+            }
+        }
+        Ok(best)
     }
     fn run_parallel<F: FnMut(SearchResult)>(
         &mut self,
@@ -976,44 +1103,19 @@ impl Search {
                 worker.deadline = self.deadline;
             }
             let moves = self.ordered(b, result.mv, 0, false);
-            // Young brothers wait: establish an exact PV score first.
-            hist.push(moves[0].child.clone());
-            let first_score = self.negamax(&moves[0].child, &mut hist, depth - 1, -MATE, MATE, 1);
-            hist.pop();
-            let Ok(first_score) = first_score else {
+            let (lower, beta) = self.aspiration_window(result, depth);
+            let attempt =
+                self.root_parallel_window(&mut workers, &moves, &mut hist, depth, lower, beta);
+            let Ok(mut best) = attempt else {
                 break;
             };
-            let first_score = -first_score;
-            let first_pv = self.root_pv(moves[0].mv);
-            let next = AtomicUsize::new(1);
-            let alpha = AtomicI32::new(first_score);
-            let scores = thread::scope(|scope| {
-                let mut jobs = Vec::new();
-                for worker in &mut workers {
-                    let (moves, hist, next, alpha) = (&moves, &hist, &next, &alpha);
-                    jobs.push(
-                        scope.spawn(move || worker.root_jobs(moves, hist, depth, next, alpha)),
-                    );
-                }
-                let own = self.root_jobs(&moves, &hist, depth, &next, &alpha);
-                let mut all = own;
-                for job in jobs {
-                    match (all.as_mut(), job.join().expect("root worker panicked")) {
-                        (Ok(a), Ok(mut scores)) => a.append(&mut scores),
-                        (_, Err(e)) => all = Err(e),
-                        _ => {}
-                    }
-                }
-                all
-            });
-            let Ok(scores) = scores else {
-                break;
-            };
-            let mut best = (0, first_score, first_pv);
-            for (i, score, pv) in scores {
-                if score > best.1 || (score == best.1 && i < best.0) {
-                    best = (i, score, pv);
-                }
+            if self.aspiration_failed(best.1, lower, beta) {
+                let retry =
+                    self.root_parallel_window(&mut workers, &moves, &mut hist, depth, -MATE, MATE);
+                let Ok(full) = retry else {
+                    break;
+                };
+                best = full;
             }
             let previous = result;
             result = SearchResult {
@@ -1104,48 +1206,28 @@ impl Search {
         }
         let start_depth = result.depth + 1;
         for depth in start_depth..=self.max_depth {
-            let mut alpha = -MATE;
-            let mut best = None;
-            let mut best_pv = PvLine::default();
-            let mut interrupted = false;
-            for (index, m) in self.ordered(b, result.mv, 0, false).into_iter().enumerate() {
-                hist.push(m.child.clone());
-                let score = if self.pvs && index > 0 && alpha + 1 < MATE {
-                    match self.negamax(&m.child, &mut hist, depth - 1, -alpha - 1, -alpha, 1) {
-                        Ok(v) if -v > alpha && -v < MATE => {
-                            self.negamax(&m.child, &mut hist, depth - 1, -MATE, -alpha, 1)
-                        }
-                        result => result,
-                    }
-                } else {
-                    self.negamax(&m.child, &mut hist, depth - 1, -MATE, -alpha, 1)
-                };
-                hist.pop();
-                let score = match score {
-                    Ok(v) => -v,
-                    Err(_) => {
-                        interrupted = true;
-                        break;
-                    }
-                };
-                if best.is_none() || score > alpha {
-                    alpha = score;
-                    best = Some(m.mv);
-                    best_pv = self.root_pv(m.mv);
-                }
-            }
-            if interrupted {
+            let moves = self.ordered(b, result.mv, 0, false);
+            let (lower, beta) = self.aspiration_window(result, depth);
+            let attempt = self.root_serial_window(&moves, &mut hist, depth, lower, beta);
+            let Ok(mut best) = attempt else {
                 break;
+            };
+            if self.aspiration_failed(best.1, lower, beta) {
+                let retry = self.root_serial_window(&moves, &mut hist, depth, -MATE, MATE);
+                let Ok(full) = retry else {
+                    break;
+                };
+                best = full;
             }
             let previous = result;
             result = SearchResult {
-                mv: best,
-                score: alpha,
+                mv: Some(moves[best.0].mv),
+                score: best.1,
                 depth,
                 nodes: self.nodes,
                 qnodes: self.qnodes,
                 upper_bound: false,
-                pv: best_pv,
+                pv: best.2,
             };
             result = self.rescue_root(b, &hist, result, previous);
             result.nodes = self.nodes;
@@ -1179,6 +1261,55 @@ mod tests {
             true,
         )
         .run(b, &[], |_| {})
+    }
+    #[test]
+    fn aspiration_recovers_high_low_and_preserves_previous_on_stop() {
+        let b = Board::default();
+        let mv = legal_moves(&b)[0];
+        for threads in [1, 3] {
+            for center in [-5000, 0, 5000] {
+                let seed = SearchResult {
+                    mv: Some(mv),
+                    score: center,
+                    depth: 3,
+                    nodes: 0,
+                    qnodes: 0,
+                    upper_bound: false,
+                    pv: PvLine::single(mv),
+                };
+                let make = |aspiration| {
+                    let mut s = Search::new(
+                        Mode::Material,
+                        4,
+                        None,
+                        None,
+                        Arc::new(AtomicBool::new(false)),
+                        true,
+                        true,
+                    )
+                    .with_threads(threads)
+                    .with_seed(Some(seed));
+                    s.aspiration = aspiration;
+                    s.lmr = false;
+                    s
+                };
+                let mut a = make(true);
+                let mut c = make(false);
+                let actual = a.run(&b, &[], |_| {});
+                let expected = c.run(&b, &[], |_| {});
+                assert_eq!(
+                    (actual.score, actual.depth),
+                    (expected.score, expected.depth)
+                );
+                assert_eq!(a.aspiration_tries, 1);
+                assert_eq!(a.aspiration_low, u64::from(center > 0));
+                assert_eq!(a.aspiration_high, u64::from(center < 0));
+                let mut stopped = make(true);
+                stopped.node_limit = Some(1);
+                let last = stopped.run(&b, &[], |_| {});
+                assert_eq!((last.depth, last.score), (seed.depth, seed.score));
+            }
+        }
     }
     #[test]
     fn lmr_reduces_late_quiets_but_preserves_forced_evasions() {

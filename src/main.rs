@@ -645,9 +645,9 @@ fn main() {
                         }
                     });
                     emit(&format!(
-                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {}",
+                        "info string tt hits {} cutoffs {} prior-search hits {} prior-search cutoffs {} lazy preferred tried {} cutoffs {} lmr tried {} researched {} aspiration tried {} low {} high {}",
                         s.tt_hits, s.tt_cutoffs, s.tt_prior_hits, s.tt_prior_cutoffs,
-                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched
+                        s.lazy_preferred_tried, s.lazy_preferred_cutoffs, s.lmr_tried, s.lmr_researched, s.aspiration_tries, s.aspiration_low, s.aspiration_high
                     ));
                     if let (Some(plan), Some(target)) = (adaptive_plan, s.adaptive_target()) {
                         settle_clock(

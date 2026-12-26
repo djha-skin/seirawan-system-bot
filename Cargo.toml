@@ -12,6 +12,7 @@ include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-
 
 [features]
 lmr-experiment = []
+aspiration-experiment = []
 
 [dependencies]
 cozy-chess = "=0.3.4"
