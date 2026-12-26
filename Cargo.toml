@@ -22,6 +22,8 @@ fast-eval-cache-experiment = []
 staged-picker-experiment = []
 dense-history-experiment = []
 masked-qsearch-experiment = []
+adaptive-lmr-experiment = []
+history-lmr-experiment = ["adaptive-lmr-experiment"]
 
 [dependencies]
 cozy-chess = "=0.3.4"

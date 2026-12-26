@@ -445,6 +445,7 @@ pub struct Search {
     pub aspiration_tries: u64,
     pub aspiration_low: u64,
     pub aspiration_high: u64,
+    pub lmr_double: u64,
     pub lmr_tried: u64,
     pub lmr_researched: u64,
     pub lazy_preferred_tried: u64,
@@ -510,6 +511,7 @@ impl Search {
             aspiration_tries: 0,
             aspiration_low: 0,
             aspiration_high: 0,
+            lmr_double: 0,
             lmr_tried: 0,
             lmr_researched: 0,
             lazy_preferred_tried: 0,
@@ -947,6 +949,20 @@ impl Search {
         pieces.len() >= 2 && (own & b.pieces(Piece::Pawn)).len() >= 2
     }
 
+    // A bounded adaptation of late-move reductions: the farther down a
+    // move is ranked and the deeper the node, the more plausible a cheap
+    // fail-low. Keep the original one-ply probe for shallow nodes.
+    #[cfg(any(test, feature = "adaptive-lmr-experiment"))]
+    fn adaptive_reduction(
+        depth: usize,
+        index: usize,
+        history: i32,
+        protect_history: bool,
+    ) -> usize {
+        let extra = depth >= 5 && index >= 6 && depth * (index + 1) >= 50;
+        let promising = protect_history && history >= 4 * (depth * depth) as i32;
+        1 + usize::from(extra && !promising)
+    }
     fn negamax(
         &mut self,
         b: &Board,
@@ -1141,7 +1157,24 @@ impl Search {
                 && m.key.4 == 0;
             let score = if reduce {
                 self.lmr_tried += 1;
-                match self.negamax(child.as_ref(), hist, depth - 2, -beta, -alpha, ply + 1) {
+                #[cfg(feature = "adaptive-lmr-experiment")]
+                let reduction = Self::adaptive_reduction(
+                    depth,
+                    index,
+                    m.key.5,
+                    cfg!(feature = "history-lmr-experiment"),
+                );
+                #[cfg(not(feature = "adaptive-lmr-experiment"))]
+                let reduction = 1;
+                self.lmr_double += u64::from(reduction == 2);
+                match self.negamax(
+                    child.as_ref(),
+                    hist,
+                    depth - 1 - reduction,
+                    -beta,
+                    -alpha,
+                    ply + 1,
+                ) {
                     Ok(v) if -v > alpha => {
                         self.lmr_researched += 1;
                         self.negamax(child.as_ref(), hist, depth - 1, -beta, -alpha, ply + 1)
@@ -1631,6 +1664,7 @@ impl Search {
             .iter()
             .map(|w| w.lazy_preferred_cutoffs)
             .sum::<u64>();
+        self.lmr_double += workers.iter().map(|w| w.lmr_double).sum::<u64>();
         self.lmr_tried += workers.iter().map(|w| w.lmr_tried).sum::<u64>();
         self.lmr_researched += workers.iter().map(|w| w.lmr_researched).sum::<u64>();
         self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
@@ -1798,6 +1832,25 @@ mod tests {
                 b.play_unchecked(legal[rng as usize % legal.len()]);
             }
         }
+    }
+
+    #[test]
+    fn adaptive_lmr_is_bounded_and_protects_successful_quiets() {
+        for depth in 3..=24 {
+            for index in 4..128 {
+                let r = Search::adaptive_reduction(depth, index, 0, false);
+                assert!((1..=2).contains(&r) && r < depth - 1);
+                if depth < 5 || index < 6 || depth * (index + 1) < 50 {
+                    assert_eq!(r, 1)
+                }
+                assert_eq!(
+                    Search::adaptive_reduction(depth, index, 4 * (depth * depth) as i32, true),
+                    1
+                );
+            }
+        }
+        assert_eq!(Search::adaptive_reduction(5, 9, 0, false), 2);
+        assert_eq!(Search::adaptive_reduction(7, 7, 0, false), 2);
     }
 
     #[test]
