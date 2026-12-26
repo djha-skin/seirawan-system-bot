@@ -254,6 +254,39 @@ fn check_without_child(b: &Board, mv: Move) -> (bool, bool) {
     (false, false)
 }
 
+// Intersect grouped legal destinations before expanding them into individual
+// moves. Captures and quiet promotions remain; EP and check evasions are
+// handled explicitly. No rule, ordering key, or terminal test is changed.
+#[cfg(any(feature = "masked-qsearch-experiment", test))]
+#[inline]
+fn tactical_group(
+    mut moves: cozy_chess::PieceMoves,
+    enemy: cozy_chess::BitBoard,
+    pawn_extra: cozy_chess::BitBoard,
+) -> cozy_chess::PieceMoves {
+    moves.to &= if moves.piece == Piece::Pawn {
+        enemy | pawn_extra
+    } else {
+        enemy
+    };
+    moves
+}
+#[cfg(any(feature = "masked-qsearch-experiment", test))]
+#[inline]
+fn tactical_masks(b: &Board) -> (cozy_chess::BitBoard, cozy_chess::BitBoard) {
+    let side = b.side_to_move();
+    let (promotion, ep_rank) = if side == Color::White {
+        (Rank::Eighth, Rank::Sixth)
+    } else {
+        (Rank::First, Rank::Third)
+    };
+    let pawn_extra = promotion.bitboard()
+        | b.en_passant()
+            .map(|file| file.bitboard() & ep_rank.bitboard())
+            .unwrap_or(cozy_chess::BitBoard::EMPTY);
+    (b.colors(!side), pawn_extra)
+}
+
 #[inline]
 fn capture_piece(b: &Board, m: Move) -> Option<Piece> {
     let c = b.side_to_move();
@@ -700,7 +733,14 @@ impl Search {
         } else {
             [None; 2]
         };
+        #[cfg(feature = "masked-qsearch-experiment")]
+        let masks = (tactical_only && !checked).then(|| tactical_masks(b));
         b.generate_moves(|ms| {
+            #[cfg(feature = "masked-qsearch-experiment")]
+            let ms = match masks {
+                Some((enemy, pawn_extra)) => tactical_group(ms, enemy, pawn_extra),
+                None => ms,
+            };
             for mv in ms {
                 if except == Some(mv) {
                     continue;
@@ -1722,6 +1762,52 @@ impl Search {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn masked_tactical_groups_match_reference() {
+        fn check(b: &Board) {
+            let checked = !b.checkers().is_empty();
+            let (enemy, pawn_extra) = tactical_masks(b);
+            let expected = legal_moves(b)
+                .into_iter()
+                .filter(|m| checked || capture_piece(b, *m).is_some() || m.promotion.is_some())
+                .collect::<Vec<_>>();
+            let mut got = Vec::new();
+            b.generate_moves(|ms| {
+                got.extend(if checked {
+                    ms
+                } else {
+                    tactical_group(ms, enemy, pawn_extra)
+                });
+                false
+            });
+            assert_eq!(got, expected, "{b}");
+        }
+        for fen in [
+            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+            "4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1",
+            "1r2k3/P7/8/8/8/8/7p/4K1R1 w - - 0 1",
+            "1r2k3/P7/8/8/8/8/7p/4K1R1 b - - 0 1",
+            "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1",
+            "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+        ] {
+            check(&fen.parse().unwrap());
+        }
+        let mut b = Board::default();
+        let mut rng = 0x49af0652d7u64;
+        for n in 0..5000 {
+            check(&b);
+            let legal = legal_moves(&b);
+            if legal.is_empty() || n % 100 == 99 {
+                b = Board::default();
+            } else {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                b.play_unchecked(legal[rng as usize % legal.len()]);
+            }
+        }
+    }
+
     #[test]
     fn quiet_history_indexes_distinct_moves_and_saturates() {
         let mut visited = vec![false; 8192];
