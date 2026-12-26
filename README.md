@@ -935,13 +935,13 @@ zero-based rank ≥ 8, depth × (rank + 1) ≥ 70). A promising history
 score retains the original one-ply reduction; all fail-highs are
 re-searched at full depth.
 
-Guarded reverse futility pruning is distinct from ordinary futility:
+An optional experiment with guarded reverse futility pruning is distinct from ordinary futility:
 at depth 1–2 a non-PV position whose static score exceeds beta by
 180 centipawns per remaining ply can return the lower bound after
 checking legal terminal and draw rules. It excludes thin-material,
 check, near-mate, en-passant, near-fifty-move and fictitious null-probe
 positions. `ReverseFutilityPruning` can be switched independently
-through UCI; ordinary `FutilityPruning` remains off by default.
+through UCI; both reverse and ordinary `FutilityPruning` are off by default. The release search change enabled by default is adaptive LMR only.
 Both rules remain selective, not exact minimax transformations.
 The standard portable build remains `cargo build --release --locked`.
 

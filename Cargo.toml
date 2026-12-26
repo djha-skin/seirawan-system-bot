@@ -11,7 +11,7 @@ categories = ["games", "command-line-utilities"]
 include = ["src/**", "tests/reference.rs", "tests/reference.tsv", "tests/source-aligned.tsv", "tests/source-aligned-king-v012.tsv", "tests/source-aligned-space-v013.tsv", "tests/source-aligned-time-v014.tsv", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "scripts/build-pgo.sh", "scripts/pgo-train.py", "requirements.txt"]
 
 [features]
-default = ["lmr-experiment", "aspiration-experiment", "null-pruning", "staged-children-experiment", "bitboard-eval-experiment", "fast-eval-cache-experiment", "staged-picker-experiment", "dense-history-experiment", "masked-qsearch-experiment", "history-lmr-experiment", "reverse-futility-experiment"]
+default = ["lmr-experiment", "aspiration-experiment", "null-pruning", "staged-children-experiment", "bitboard-eval-experiment", "fast-eval-cache-experiment", "staged-picker-experiment", "dense-history-experiment", "masked-qsearch-experiment", "history-lmr-experiment"]
 lmr-experiment = []
 aspiration-experiment = []
 null-pruning = []
