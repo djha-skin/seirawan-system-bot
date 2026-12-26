@@ -102,6 +102,88 @@ struct Candidate {
     capture: bool,
 }
 
+// Preserve the total ordering key of v0.17. At interior nodes the
+// preferred move and tactical moves precede every ordinary quiet move.
+// Sort that prefix first, and only sort the remaining quiet suffix if
+// it is actually reached. History/killers were snapshotted before search.
+struct MovePicker {
+    moves: std::vec::IntoIter<Candidate>,
+    #[cfg(any(feature = "staged-picker-experiment", test))]
+    prefix_remaining: usize,
+    #[cfg(any(feature = "staged-picker-experiment", test))]
+    quiet_pending: bool,
+}
+impl MovePicker {
+    fn new(v: Vec<Candidate>) -> Self {
+        #[cfg(feature = "staged-picker-experiment")]
+        {
+            Self::staged(v)
+        }
+        #[cfg(not(feature = "staged-picker-experiment"))]
+        {
+            let mut v = v;
+            v.sort_unstable_by(|a, b| b.key.cmp(&a.key));
+            Self {
+                moves: v.into_iter(),
+                #[cfg(test)]
+                prefix_remaining: 0,
+                #[cfg(test)]
+                quiet_pending: false,
+            }
+        }
+    }
+    #[cfg(any(feature = "staged-picker-experiment", test))]
+    fn staged(mut v: Vec<Candidate>) -> Self {
+        let mut prefix = 0;
+        for i in 0..v.len() {
+            if v[i].key.0 || v[i].key.2 {
+                v.swap(prefix, i);
+                prefix += 1;
+            }
+        }
+        v[..prefix].sort_unstable_by(|a, b| b.key.cmp(&a.key));
+        let quiet_pending = prefix < v.len();
+        Self {
+            moves: v.into_iter(),
+            prefix_remaining: prefix,
+            quiet_pending,
+        }
+    }
+    fn is_empty(&self) -> bool {
+        self.moves.len() == 0
+    }
+    fn unsorted_quiets(&self) -> usize {
+        #[cfg(any(feature = "staged-picker-experiment", test))]
+        {
+            if self.quiet_pending {
+                self.moves.len().saturating_sub(self.prefix_remaining)
+            } else {
+                0
+            }
+        }
+        #[cfg(not(any(feature = "staged-picker-experiment", test)))]
+        {
+            0
+        }
+    }
+}
+impl Iterator for MovePicker {
+    type Item = Candidate;
+    fn next(&mut self) -> Option<Candidate> {
+        #[cfg(any(feature = "staged-picker-experiment", test))]
+        {
+            if self.prefix_remaining > 0 {
+                self.prefix_remaining -= 1;
+            } else if self.quiet_pending {
+                self.moves
+                    .as_mut_slice()
+                    .sort_unstable_by(|a, b| b.key.cmp(&a.key));
+                self.quiet_pending = false;
+            }
+        }
+        self.moves.next()
+    }
+}
 impl Candidate {
     #[inline]
     fn board<'a>(&'a self, parent: &Board) -> Cow<'a, Board> {
@@ -301,6 +383,10 @@ pub struct Search {
     eval_cache: HashMap<[u64; 9], i32>,
     #[cfg(feature = "fast-eval-cache-experiment")]
     eval_memo: Vec<Option<EvalMemoEntry>>,
+    pub picker_quiets_staged: u64,
+    pub picker_quiets_unsorted: u64,
+    pub geometry_hits: u64,
+    pub geometry_misses: u64,
     pub eval_hits: u64,
     pub eval_misses: u64,
     pawn_cache: PawnCache,
@@ -364,6 +450,10 @@ impl Search {
             eval_cache: HashMap::new(),
             #[cfg(feature = "fast-eval-cache-experiment")]
             eval_memo: Vec::new(),
+            picker_quiets_staged: 0,
+            picker_quiets_unsorted: 0,
+            geometry_hits: 0,
+            geometry_misses: 0,
             eval_hits: 0,
             eval_misses: 0,
             pawn_cache: PawnCache::default(),
@@ -514,7 +604,9 @@ impl Search {
         }
         self.eval_misses += 1;
         let v = if self.mode == Mode::Seirawan {
-            self.pawn_cache.evaluate(b)
+            let v = self.pawn_cache.evaluate(b);
+            (self.geometry_hits, self.geometry_misses) = self.pawn_cache.geometry_counts();
+            v
         } else {
             evaluate(b, self.mode)
         };
@@ -542,9 +634,11 @@ impl Search {
         ply: usize,
         tactical_only: bool,
     ) -> Vec<Candidate> {
-        self.ordered_except(b, prefer, ply, tactical_only, None)
+        let mut v = self.candidate_list(b, prefer, ply, tactical_only, None);
+        v.sort_unstable_by(|a, b| b.key.cmp(&a.key));
+        v
     }
-    fn ordered_except(
+    fn candidate_list(
         &self,
         b: &Board,
         prefer: Option<Move>,
@@ -629,7 +723,6 @@ impl Search {
             }
             false
         });
-        v.sort_unstable_by(|a, b| b.key.cmp(&a.key));
         v
     }
     fn remember_cutoff(&mut self, b: &Board, mv: Move, capture: bool, ply: usize, depth: usize) {
@@ -892,10 +985,10 @@ impl Search {
                 self.remember_cutoff(b, mv, capture, ply, depth);
             }
         }
-        let moves = if early.is_some() && alpha >= beta {
-            Vec::new()
+        let mut moves = if early.is_some() && alpha >= beta {
+            MovePicker::new(Vec::new())
         } else {
-            let moves = self.ordered_except(b, pref, ply, false, early);
+            let moves = MovePicker::new(self.candidate_list(b, pref, ply, false, early));
             if early.is_none() {
                 if let Some(v) = terminal(b, hist, ply, !moves.is_empty()) {
                     return Ok(v);
@@ -922,7 +1015,9 @@ impl Search {
                     | b.pieces(Piece::Queen)))
             .is_empty()
             && self.static_score(b) + 120 * depth as i32 <= original_alpha;
-        for (ordinal, m) in moves.into_iter().enumerate() {
+        let quiet_count = moves.unsorted_quiets();
+        self.picker_quiets_staged += quiet_count as u64;
+        for (ordinal, m) in moves.by_ref().enumerate() {
             let index = ordinal + usize::from(early.is_some());
             let advanced_pawn = b.piece_on(m.mv.from) == Some(Piece::Pawn)
                 && match b.side_to_move() {
@@ -996,6 +1091,7 @@ impl Search {
                 break;
             }
         }
+        self.picker_quiets_unsorted += moves.unsorted_quiets() as u64;
         if self.cache && (self.preferred.len() < CACHE_LIMIT || self.preferred.contains_key(&key)) {
             if let Some(m) = best_move {
                 self.preferred.insert(key, m);
@@ -1458,6 +1554,13 @@ impl Search {
         self.null_tries += workers.iter().map(|w| w.null_tries).sum::<u64>();
         self.null_cutoffs += workers.iter().map(|w| w.null_cutoffs).sum::<u64>();
         self.futility_skipped += workers.iter().map(|w| w.futility_skipped).sum::<u64>();
+        self.picker_quiets_staged += workers.iter().map(|w| w.picker_quiets_staged).sum::<u64>();
+        self.picker_quiets_unsorted += workers
+            .iter()
+            .map(|w| w.picker_quiets_unsorted)
+            .sum::<u64>();
+        self.geometry_hits += workers.iter().map(|w| w.geometry_hits).sum::<u64>();
+        self.geometry_misses += workers.iter().map(|w| w.geometry_misses).sum::<u64>();
         self.eval_hits += workers.iter().map(|w| w.eval_hits).sum::<u64>();
         self.eval_misses += workers.iter().map(|w| w.eval_misses).sum::<u64>();
         self.candidates_generated.set(
@@ -1571,6 +1674,57 @@ impl Search {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn staged_picker_matches_eager_order_and_can_skip_sort() {
+        let mut search = Search::new(
+            Mode::Seirawan,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let mut b = Board::default();
+        let mut rng = 0x8455678u64;
+        for n in 0..2000 {
+            let legal = legal_moves(&b);
+            if legal.is_empty() || n % 120 == 0 {
+                b = Board::default();
+                continue;
+            }
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            let prefer = legal[rng as usize % legal.len()];
+            search
+                .history
+                .insert((b.side_to_move(), prefer), n as i32 + 5);
+            search.killers[0][0] = Some(prefer);
+            for (preferred, except) in [
+                (Some(prefer), None),
+                (None, None),
+                (Some(prefer), Some(prefer)),
+            ] {
+                let mut eager = search.candidate_list(&b, preferred, 0, false, except);
+                eager.sort_unstable_by(|a, b| b.key.cmp(&a.key));
+                let staged =
+                    MovePicker::staged(search.candidate_list(&b, preferred, 0, false, except));
+                assert_eq!(
+                    eager.iter().map(|m| (m.mv, m.key)).collect::<Vec<_>>(),
+                    staged.map(|m| (m.mv, m.key)).collect::<Vec<_>>(),
+                    "{b}"
+                );
+            }
+            b.play_unchecked(prefer);
+        }
+        let b = Board::default();
+        let mut staged = MovePicker::staged(search.candidate_list(&b, None, 0, false, None));
+        assert_eq!(staged.unsorted_quiets(), 20);
+        assert!(staged.next().is_some());
+        assert_eq!(staged.unsorted_quiets(), 0);
+    }
+
     #[cfg(feature = "fast-eval-cache-experiment")]
     #[test]
     fn evaluation_memo_checks_complete_key_on_collision() {
