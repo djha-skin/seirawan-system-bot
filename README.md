@@ -966,3 +966,105 @@ flush the LLVM counters, and compiles that exact source revision again
 with the merged profile. Re-run for each new revision; never reuse an
 incompatible old profile. Intermediate builds are kept under
 `target/pgo/run.*` for provenance and can be removed after validation.
+
+## v0.20.0: exact endgame knowledge and interactive analysis
+
+Two narrowly scoped, proven draw patterns are enabled in the standard build:
+
+- Lone king and rook pawn against bare king, when the defending king has
+  access to the pawn's promotion corner.
+- King, wrong-colored bishop and one or more pawns on a single rook file
+  against bare king, with the defending king having access to that corner.
+
+They produce a sufficient geometric search verdict, not an assumed material
+value or a claim that the game has actually ended. Ordinary legal terminal,
+repetition, and fifty-move rules still take precedence. The engine continues
+to select a legal practical move at a recognized root. The five static
+positional terms and material weights remain unchanged; no external tablebase
+or embedded outcome table is used. See [proof rationale and test
+provenance](docs/endgame-proofs.md).
+
+The standard executable also supports `seirawan-system analysis`. That launch
+subcommand enables UCI analysis mode, with MultiPV, focused `searchmoves`,
+and optional five-term evaluation tracing using the same engine. Ordinary
+UCI play remains the default when no argument is supplied.
+
+The existing adaptive late-move reductions, aspiration and null-move
+pruning remain enabled; ordinary and reverse futility remain off by default.
+Experimental positional promotion-route scoring is not enabled. The two
+default theorem features are `minor-fortress-experiment` and
+`kpk-draw-experiment`; separate research builds can select explicit Cargo
+features with `--no-default-features`. No stronger-playing or Elo claim is
+made from exact-score recognition and the bounded regression results.
+
+### Interactive analysis (Nibbler or another UCI GUI)
+
+Build once with `cargo build --locked --release`. The same executable
+supports both ordinary UCI play and an analysis subcommand:
+
+```sh
+./target/release/seirawan-system          # ordinary UCI, analysis off by default
+./target/release/seirawan-system analysis # UCI, analysis on by default
+```
+
+The `analysis` subcommand selects the startup `UCI_AnalyseMode` default
+without changing the evaluator, search features or binary. `EvalTrace`
+remains off and `MultiPV` remains 1 until explicitly enabled. The UCI
+option can still be changed after launch. No special Cargo feature or
+second executable is required.
+
+In [Nibbler](https://github.com/rooklift/nibbler), choose **Engine →
+Choose engine...** and select `target/release/seirawan-system` (not the
+Python bot launcher); set the engine argument to `analysis` if the GUI
+supports arguments. Choose **Engine → MultiPV → 1** for fastest search
+or 2–5 to compare alternatives, and enable centipawn display. The score
+is a classical evaluation, not a calibrated win/draw/loss probability;
+Seirawan does not report WDL. Nibbler's Leela-specific statistics are not
+available. Standard chess is supported, not Chess960.
+
+The default UCI engine remains unchanged for ordinary game commands.
+`go infinite` analyzes until `stop` (or waits at MaxDepth, default 12),
+and `go searchmoves` restricts the first ply to the specified legal
+moves. Set `MultiPV` above 1 to rank alternatives, or
+`UCI_AnalyseMode` to true for the normal analysis path including
+explicit timed/depth/node searches without book, ponder or game-clock
+bank. The full-window MultiPV and focused-root sweep is serial by
+design and may be much slower than ordinary MultiPV=1. Every reported
+rank at a depth comes from a completed sweep of all allowed root
+moves; a cutoff mid-iteration retains the prior completed result.
+The normal unrestricted MultiPV=1 search still uses the selected
+Threads setting. Scores are selective search estimates, not proofs;
+a proven opponent checking resource can cap a positive score
+at zero, marked as `upperbound` (not a guaranteed draw).
+
+For a human-readable explanation, launch `seirawan-system analysis` in a
+terminal and enter the following UCI commands (wait for results between commands):
+
+```text
+uci
+setoption name EvalTrace value true
+setoption name MultiPV value 3
+position startpos moves e2e4 e7e5
+eval
+go depth 4
+```
+
+`eval` emits the static root evaluation as Force, Time, Space, Pawn
+Structure, King Position, and total. With `EvalTrace` enabled, every
+completed PV additionally reports the static terms **after its first
+move** and **at the displayed PV's end**, from the original root side's
+perspective (all figures centipawns). These are not a decomposition
+of the searched score; terminal results, tactical quiescence, truncated
+PV or bound proofs can make the searched score differ. A negative
+term is a disadvantage to the stated side. The optional trace is
+emitted as standard UCI `info string`; see the raw engine log or
+terminal since Nibbler does not render a custom five-term panel.
+No probabilities or fictional exact search-score decomposition are
+generated.
+
+To compare a historical move separately use, e.g.,
+`go depth 5 searchmoves g1f3`, preserving the full position history via
+`position startpos moves ...` when available. Existing direct CLI
+`--score seirawan FEN` and `--terms seirawan FEN` still work and report
+from the side to move. Run `python3 scripts/analysis-smoke.py` after
+building for a headless UCI smoke test.

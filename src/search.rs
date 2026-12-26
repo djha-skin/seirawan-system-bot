@@ -370,6 +370,15 @@ fn terminal(b: &Board, hist: &[Board], ply: usize, has_moves: bool) -> Option<i3
     if insufficient(b) || b.halfmove_clock() >= 100 || repeated(b, hist) {
         return Some(0);
     }
+    // An endgame theorem is a game-theoretic verdict, not a rule
+    // declaring actual game termination or a change to material values.
+    #[cfg(any(feature = "minor-fortress-experiment", feature = "kpk-draw-experiment"))]
+    if crate::endgame::EndgameContext::new(b)
+        .proved_draw()
+        .is_some()
+    {
+        return Some(0);
+    }
     None
 }
 // Nonpromotion quiet actions are fully identified by side, from, to.
@@ -637,6 +646,23 @@ impl Search {
             .as_ref()?
             .probe(Key::new(b, hist, self.mode, self.quiescence))?
             .mv
+    }
+    /// In a proven draw, the superior side still has practical reason to
+    /// retain its material. The defender should choose a known safe move.
+    /// Only tie-ordering among root candidates changes.
+    fn fortress_root_order(&self, b: &Board, moves: Vec<Candidate>) -> Vec<Candidate> {
+        #[cfg(any(feature = "minor-fortress-experiment", feature = "kpk-draw-experiment"))]
+        {
+            let ctx = crate::endgame::EndgameContext::new(b);
+            if ctx.proved_draw().is_some() {
+                let mut moves = moves;
+                moves.sort_by_cached_key(|m| std::cmp::Reverse(ctx.practical_root_rank(m.mv)));
+                return moves;
+            }
+        }
+        #[cfg(not(any(feature = "minor-fortress-experiment", feature = "kpk-draw-experiment")))]
+        let _ = b;
+        moves
     }
     fn tick(&mut self) -> Result<(), Stopped> {
         if self.stop.load(Ordering::Relaxed)
@@ -1598,7 +1624,8 @@ impl Search {
         if hist.last() != Some(b) {
             hist.push(b.clone());
         }
-        let first = self.ordered(b, self.root_hint(b, &hist), 0, false);
+        let first =
+            self.fortress_root_order(b, self.ordered(b, self.root_hint(b, &hist), 0, false));
         if first.is_empty() {
             return SearchResult {
                 mv: None,
@@ -1663,7 +1690,7 @@ impl Search {
             for worker in &mut workers {
                 worker.deadline = self.deadline;
             }
-            let moves = self.ordered(b, result.mv, 0, false);
+            let moves = self.fortress_root_order(b, self.ordered(b, result.mv, 0, false));
             let (lower, beta) = self.aspiration_window(result, depth);
             let attempt =
                 self.root_parallel_window(&mut workers, &moves, &mut hist, depth, lower, beta);
@@ -1748,6 +1775,99 @@ impl Search {
         result.qnodes = self.qnodes;
         result
     }
+    /// Analysis-only full-window root sweep. Rankings are returned only
+    /// after every permitted candidate has completed the same depth.
+    /// Scores remain selective-search estimates, not game-theoretic values.
+    /// This path is serial; normal single-PV search remains unchanged.
+    pub fn run_analysis<F: FnMut(&[SearchResult])>(
+        &mut self,
+        b: &Board,
+        history: &[Board],
+        allowed: &[Move],
+        count: usize,
+        mut info: F,
+    ) -> SearchResult {
+        self.root_proofs.clear();
+        let mut hist = history.to_vec();
+        if hist.last() != Some(b) {
+            hist.push(b.clone());
+        }
+        let mut ordered = self.ordered(b, self.root_hint(b, &hist), 0, false);
+        ordered.retain(|m| allowed.contains(&m.mv));
+        let Some(first) = ordered.first() else {
+            return SearchResult {
+                mv: None,
+                score: if !b.checkers().is_empty() && legal_moves(b).is_empty() {
+                    -MATE
+                } else {
+                    0
+                },
+                depth: 0,
+                nodes: 0,
+                qnodes: 0,
+                upper_bound: false,
+                pv: PvLine::default(),
+            };
+        };
+        let mut result = SearchResult {
+            mv: Some(first.mv),
+            score: self.static_score(b),
+            depth: 0,
+            nodes: 0,
+            qnodes: 0,
+            upper_bound: false,
+            pv: PvLine::single(first.mv),
+        };
+        'iterations: for depth in 1..=self.max_depth {
+            let mut lines = Vec::with_capacity(ordered.len());
+            for candidate in &ordered {
+                let child = self.materialize(candidate, b);
+                hist.push(child.as_ref().clone());
+                let score = self.negamax(child.as_ref(), &mut hist, depth - 1, -MATE, MATE, 1);
+                hist.pop();
+                let Ok(score) = score else { break 'iterations };
+                let mut line = SearchResult {
+                    mv: Some(candidate.mv),
+                    score: -score,
+                    depth,
+                    nodes: self.nodes,
+                    qnodes: self.qnodes,
+                    upper_bound: false,
+                    pv: self.root_pv(candidate.mv),
+                };
+                if self.quiescence
+                    && depth >= ROOT_PROOF_MIN_DEPTH
+                    && line.score > 0
+                    && (self.root_proofs.get(&candidate.mv) == Some(&true)
+                        || (line.score >= ROOT_PROOF_MIN_SCORE
+                            && line.score < MATE - 1000
+                            && self.root_bound_proven(b, &hist, candidate.mv)))
+                {
+                    line.score = 0;
+                    line.upper_bound = true;
+                }
+                self.complete_pv(b, &hist, &mut line);
+                lines.push(line);
+            }
+            lines.sort_by(|a, b| {
+                b.score
+                    .cmp(&a.score)
+                    .then_with(|| a.upper_bound.cmp(&b.upper_bound))
+            });
+            for line in &mut lines {
+                line.nodes = self.nodes;
+                line.qnodes = self.qnodes;
+            }
+            result = lines[0];
+            info(&lines[..count.max(1).min(lines.len())]);
+            // Best-first ordering for next iteration, retaining every root.
+            ordered.sort_by_key(|m| lines.iter().position(|r| r.mv == Some(m.mv)).unwrap());
+        }
+        result.nodes = self.nodes;
+        result.qnodes = self.qnodes;
+        result
+    }
+
     pub fn run<F: FnMut(SearchResult)>(
         &mut self,
         b: &Board,
@@ -1762,7 +1882,8 @@ impl Search {
         if hist.last() != Some(b) {
             hist.push(b.clone());
         }
-        let first = self.ordered(b, self.root_hint(b, &hist), 0, false);
+        let first =
+            self.fortress_root_order(b, self.ordered(b, self.root_hint(b, &hist), 0, false));
         if first.is_empty() {
             return SearchResult {
                 mv: None,
@@ -1797,7 +1918,7 @@ impl Search {
         }
         let start_depth = result.depth + 1;
         for depth in start_depth..=self.max_depth {
-            let moves = self.ordered(b, result.mv, 0, false);
+            let moves = self.fortress_root_order(b, self.ordered(b, result.mv, 0, false));
             let (lower, beta) = self.aspiration_window(result, depth);
             let attempt = self.root_serial_window(&moves, &mut hist, depth, lower, beta);
             let Ok(mut best) = attempt else {
@@ -1840,6 +1961,43 @@ impl Search {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn analysis_sweep_limited_moves_and_legal_ranked_pvs() {
+        use super::*;
+        let board = Board::default();
+        let moves: Vec<_> = ["e2e4", "d2d4", "g1f3"]
+            .iter()
+            .map(|m| cozy_chess::util::parse_uci_move(&board, m).unwrap())
+            .collect();
+        let mut s = Search::new(
+            Mode::Seirawan,
+            3,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        );
+        let mut depth = 0;
+        let result = s.run_analysis(&board, &[board.clone()], &moves, 2, |lines| {
+            depth += 1;
+            assert_eq!(lines.len(), 2);
+            assert!(lines[0].score >= lines[1].score);
+            assert_ne!(lines[0].mv, lines[1].mv);
+            for line in lines {
+                assert_eq!(line.depth, depth);
+                assert!(moves.contains(&line.mv.unwrap()));
+                assert_eq!(line.pv.iter().next(), line.mv);
+                let mut b = board.clone();
+                for m in line.pv.iter() {
+                    assert!(b.is_legal(m));
+                    b.play_unchecked(m);
+                }
+            }
+        });
+        assert_eq!(result.depth, 3);
+        assert_eq!(depth, 3);
+    }
     #[test]
     fn masked_tactical_groups_match_reference() {
         fn check(b: &Board) {
@@ -2077,6 +2235,56 @@ mod tests {
         )
         .run(b, &[], |_| {})
     }
+    #[cfg(feature = "minor-fortress-experiment")]
+    #[test]
+    fn minor_fortress_draw_verdict_keeps_legal_root_moves() {
+        for fen in [
+            "7k/8/7P/4K3/8/8/8/3B4 w - - 0 1",
+            "7k/8/7P/4K3/8/8/8/3B4 b - - 0 1",
+            "3b4/8/8/8/4k3/7p/8/7K b - - 0 1",
+        ] {
+            let b: Board = fen.parse().unwrap();
+            assert!(crate::endgame::EndgameContext::new(&b)
+                .proved_draw()
+                .is_some());
+            assert_eq!(
+                terminal(&b, &[b.clone()], 0, b.generate_moves(|_| true)),
+                Some(0)
+            );
+            let result = Search::new(
+                Mode::Seirawan,
+                3,
+                None,
+                None,
+                Arc::new(AtomicBool::new(false)),
+                true,
+                true,
+            )
+            .run(&b, &[], |_| {});
+            assert!(result.mv.is_some_and(|m| b.is_legal(m)), "{fen}");
+            assert_eq!(result.score, 0, "{fen}");
+        }
+    }
+    #[cfg(feature = "minor-fortress-experiment")]
+    #[test]
+    fn minor_fortress_root_does_not_give_away_pawn_on_equal_draw() {
+        let b: Board = "8/Pk6/3B4/8/8/8/2K5/8 w - - 0 1".parse().unwrap();
+        let result = Search::new(
+            Mode::Seirawan,
+            4,
+            None,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            true,
+            true,
+        )
+        .run(&b, &[], |_| {});
+        assert_eq!(result.score, 0);
+        assert!(result
+            .mv
+            .is_some_and(|m| b.is_legal(m) && m.promotion.is_none()));
+    }
+
     #[test]
     fn direct_check_classifier_matches_make_move_on_legal_moves() {
         let start_positions = [

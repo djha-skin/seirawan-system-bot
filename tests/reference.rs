@@ -33,15 +33,19 @@ fn python_reference_positions() {
             "{}: frozen force and pawn scores",
             parts[0]
         );
+        #[cfg(feature = "promotion-route-experiment")]
+        let (route_time, route_space) = eval::promotion_route_deltas(&b, Color::White);
+        #[cfg(not(feature = "promotion-route-experiment"))]
+        let (route_time, route_space) = (0, 0);
         assert_eq!(
             aligned_white[2],
-            space.parse::<i32>().unwrap(),
+            space.parse::<i32>().unwrap() + route_space,
             "{}: independent pin-aware space",
             parts[0]
         );
         assert_eq!(
             aligned_white[1],
-            time.parse::<i32>().unwrap(),
+            time.parse::<i32>().unwrap() + route_time,
             "{}: independent queenless home-minor time",
             parts[0]
         );

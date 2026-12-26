@@ -202,9 +202,104 @@ fn score_string(r: SearchResult) -> String {
         )
     }
 }
+fn eval_trace(b: &Board, pov: Color) -> String {
+    let values = seirawan_terms(b, pov).values();
+    format!(
+        "pov={} force={} time={} space={} pawn_structure={} king_position={} total={}",
+        if pov == Color::White {
+            "white"
+        } else {
+            "black"
+        },
+        values[0],
+        values[1],
+        values[2],
+        values[3],
+        values[4],
+        values.iter().sum::<i32>()
+    )
+}
+fn emit_analysis(b: &Board, r: SearchResult, rank: usize, start: Instant, trace: bool) {
+    let Some(m) = r.mv else { return };
+    let mut board = b.clone();
+    let mut moves = Vec::new();
+    for mv in r.pv.iter() {
+        if !board.is_legal(mv) {
+            break;
+        }
+        moves.push(uci_move(&board, mv));
+        board.play_unchecked(mv);
+    }
+    if moves.first().map_or(true, |first| first != &uci_move(b, m)) {
+        moves = vec![uci_move(b, m)];
+        board = b.clone();
+        board.play_unchecked(m);
+    }
+    let ms = start.elapsed().as_millis().max(1) as u64;
+    emit(&format!(
+        "info depth {} multipv {} score {} nodes {} time {} nps {} pv {}",
+        r.depth,
+        rank,
+        score_string(r),
+        r.nodes,
+        ms,
+        r.nodes.saturating_mul(1000) / ms,
+        moves.join(" ")
+    ));
+    if trace {
+        let mut child = b.clone();
+        child.play_unchecked(m);
+        emit(&format!(
+            "info string eval depth {} multipv {} move {} static-after-move {} static-pv-end {}",
+            r.depth,
+            rank,
+            uci_move(b, m),
+            eval_trace(&child, b.side_to_move()),
+            eval_trace(&board, b.side_to_move())
+        ));
+    }
+}
+fn root_restrictions(t: &[&str], b: &Board) -> Result<Option<Vec<Move>>, String> {
+    let Some(start) = t.iter().position(|&s| s == "searchmoves") else {
+        return Ok(None);
+    };
+    let mut moves = Vec::new();
+    for token in &t[start + 1..] {
+        if matches!(
+            *token,
+            "ponder"
+                | "wtime"
+                | "btime"
+                | "winc"
+                | "binc"
+                | "movestogo"
+                | "depth"
+                | "nodes"
+                | "mate"
+                | "movetime"
+                | "infinite"
+        ) {
+            break;
+        }
+        let m = parse_uci_move(b, token).map_err(|_| format!("invalid searchmove {token}"))?;
+        if !b.is_legal(m) {
+            return Err(format!("illegal searchmove {token}"));
+        }
+        if !moves.contains(&m) {
+            moves.push(m);
+        }
+    }
+    if moves.is_empty() {
+        return Err("searchmoves requires a legal move".into());
+    }
+    Ok(Some(moves))
+}
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let mode = Mode::Seirawan;
+    // The subcommand changes only the startup UCI analysis preference;
+    // the evaluator, binary, search flags and other options are shared.
+    let analysis_at_launch = args.get(1).map(String::as_str) == Some("analysis");
     if args.get(1).map(String::as_str) == Some("--eval") {
         assert_eq!(
             args.get(2).map(String::as_str),
@@ -268,6 +363,9 @@ fn main() {
     let mut observed: Option<u64> = None;
     let mut inc: Option<u64> = None;
     let mut q = true;
+    let mut analysis_mode = analysis_at_launch;
+    let mut eval_trace_enabled = false;
+    let mut multipv = 1usize;
     for line in io::stdin().lock().lines() {
         let Ok(mut line) = line else {
             break;
@@ -294,6 +392,12 @@ fn main() {
                 ));
                 emit("id author Daniel Haskin");
                 emit("option name EvalMode type combo default seirawan var seirawan");
+                emit("option name MultiPV type spin default 1 min 1 max 218");
+                emit(&format!(
+                    "option name UCI_AnalyseMode type check default {}",
+                    analysis_at_launch
+                ));
+                emit("option name EvalTrace type check default false");
                 emit("option name Ponder type check default false");
                 emit("option name OwnBook type check default false");
                 emit("option name Hash type spin default 16 min 0 max 128");
@@ -345,6 +449,17 @@ fn main() {
                                 if val != "seirawan" {
                                     emit("info string Only the source-aligned Seirawan evaluator is supported");
                                 }
+                            }
+                            "MultiPV" => {
+                                if let Ok(x) = val.parse::<usize>() {
+                                    multipv = x.clamp(1, 218);
+                                }
+                            }
+                            "UCI_AnalyseMode" => {
+                                analysis_mode = val == "true";
+                            }
+                            "EvalTrace" => {
+                                eval_trace_enabled = val == "true";
                             }
                             "Ponder" => {
                                 ponder_enabled = val == "true";
@@ -485,6 +600,12 @@ fn main() {
                     Err(_) => emit("info string invalid position"),
                 }
             }
+            "eval" => {
+                emit(&format!(
+                    "info string eval static-root {}",
+                    eval_trace(&b, b.side_to_move())
+                ));
+            }
             "go" => {
                 let own_started = ponder_hit.unwrap_or_else(Instant::now);
                 halt(&mut worker, &stop);
@@ -511,6 +632,73 @@ fn main() {
                         (null_pruning, futility, reverse_futility),
                         table.clone(),
                     ));
+                    continue;
+                }
+                #[cfg(any(feature = "minor-fortress-experiment", feature = "kpk-draw-experiment"))]
+                if let Some(rule) = seirawan_system::endgame::EndgameContext::new(&b).proved_draw()
+                {
+                    emit(&format!("info string endgame draw proof: {}", rule.trace()));
+                }
+                let restrictions = match root_restrictions(&t, &b) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        emit(&format!("info string {e}"));
+                        emit("bestmove 0000");
+                        continue;
+                    }
+                };
+                let infinite = t.contains(&"infinite");
+                let sweep = multipv > 1 || restrictions.is_some();
+                let analyse = analysis_mode
+                    || infinite
+                    || sweep
+                    || (eval_trace_enabled
+                        && value(&t, "wtime").is_none()
+                        && value(&t, "btime").is_none());
+                if analyse {
+                    saved.clear();
+                    stop = Arc::new(AtomicBool::new(false));
+                    let cancel = Arc::clone(&stop);
+                    let p = b.clone();
+                    let h = hist.clone();
+                    let table = table.clone();
+                    let nodes = value(&t, "nodes");
+                    let limit = value(&t, "depth")
+                        .map(|x| (x as usize).clamp(1, depth))
+                        .unwrap_or(depth);
+                    let time = value(&t, "movetime").map(Duration::from_millis);
+                    let allowed = restrictions.unwrap_or_else(|| legal_moves(&p));
+                    let trace = eval_trace_enabled;
+                    worker = Some(thread::spawn(move || {
+                        let start = Instant::now();
+                        if trace {
+                            emit(&format!(
+                                "info string eval static-root {}",
+                                eval_trace(&p, p.side_to_move())
+                            ));
+                        }
+                        let mut s =
+                            Search::new(mode, limit, nodes, time, Arc::clone(&cancel), q, true)
+                                .with_threads(threads)
+                                .with_search_options(lmr, aspiration)
+                                .with_pruning_options(null_pruning, futility)
+                                .with_reverse_futility(reverse_futility)
+                                .with_table(table);
+                        let result = if sweep {
+                            s.run_analysis(&p, &h, &allowed, multipv, |lines| {
+                                for (i, r) in lines.iter().enumerate() {
+                                    emit_analysis(&p, *r, i + 1, start, trace);
+                                }
+                            })
+                        } else {
+                            s.run(&p, &h, |r| emit_analysis(&p, r, 1, start, trace))
+                        };
+                        // UCI infinite never emits bestmove before stop, even at depth cap/mate.
+                        while infinite && !cancel.load(Ordering::Relaxed) {
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        emit_move(&p, &h, result.mv, false, mode, q, None, None);
+                    }));
                     continue;
                 }
                 let prefix = if b.side_to_move() == Color::White {

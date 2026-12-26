@@ -1108,6 +1108,120 @@ fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy:
     }
 }
 
+/// Seirawan, Winning Chess Endings ch. 2 examples 12–16, and his
+/// own orthodox-chess comments in Seirawan Chess Endings 1 and 3:
+/// usable promotion routes and the blockade (not just pawn rank) matter.
+/// The following scale is an explicit pilot hypothesis, not a claim of
+/// a forced promotion. Give one strongest contested route per side.
+#[cfg(feature = "promotion-route-experiment")]
+fn promotion_route_terms(b: &Board, info: &PositionInfo, c: Color) -> (i32, i32) {
+    let phase = phase_raw(b, Color::White) + phase_raw(b, Color::Black);
+    let scale = queenless_king_blend(b);
+    if phase == 0 || scale == 0 {
+        return (0, 0);
+    }
+    // Advancement check below covers both colors. Avoid building attack
+    // unions when nothing can qualify.
+    if info.pawn_facts.leading[c as usize].is_empty() {
+        return (0, 0);
+    }
+    let advanced = info.pawn_facts.leading[c as usize] & enemy_half(c);
+    if advanced.is_empty() {
+        return (0, 0);
+    }
+    let useful = |side: Color| {
+        let pinned = info.pinned[side as usize];
+        if pinned.is_empty() {
+            info.all[side as usize]
+        } else {
+            b.colors(side).into_iter().fold(BitBoard::EMPTY, |a, s| {
+                a | space_reach(b, side, pinned, s, info.attacks[s as usize])
+            })
+        }
+    };
+    let ours = useful(c);
+    let theirs = useful(!c);
+    let defender = b.king(!c);
+    let behind_rook = |side: Color, p: Square| {
+        b.colored_pieces(side, Piece::Rook).into_iter().any(|s| {
+            s.file() == p.file()
+                && advancement(s, c) < advancement(p, c)
+                && space_reach(
+                    b,
+                    side,
+                    info.pinned[side as usize],
+                    s,
+                    info.attacks[s as usize],
+                )
+                .has(p)
+        })
+    };
+    let mut best = (0, 0);
+    for p in advanced {
+        if b.side_to_move() != c && theirs.has(p) && !ours.has(p) {
+            // A free capture is not a promotion threat.
+            continue;
+        }
+        let own_rear = behind_rook(c, p);
+        let enemy_rear = behind_rook(!c, p);
+        let steps = 7 - advancement(p, c);
+        let mut next = p;
+        let mut quality = 0;
+        let mut space = 0;
+        let mut clear = true;
+        for turn in 1..=steps {
+            next = ahead(next, c).unwrap();
+            if b.occupied().has(next)
+                || (info.pinned[c as usize].has(p) && !get_line_rays(b.king(c), p).has(next))
+            {
+                clear = false;
+                break;
+            }
+            let attack = ours.has(next) || own_rear;
+            // A defender king can potentially intercept by the time this
+            // square is reached. Ignore obstacles to its route to stay
+            // conservative. The piece-control maps alone are not a proof.
+            let king_can_stop =
+                distance(defender, next) <= turn + i32::from(b.side_to_move() != c) && !attack;
+            let defend = theirs.has(next) || enemy_rear || king_can_stop;
+            quality += if !defend {
+                2
+            } else if attack {
+                1
+            } else {
+                0
+            };
+            space += (attack as i32) - (defend as i32);
+        }
+        if !clear {
+            continue;
+        }
+        // A one-move opportunity receives at most one pawn's nominal
+        // temporal credit, diluted by distance and opposed route squares.
+        // A separate smaller Space credit values actual control along the
+        // route. The underlying pawn/material and King Position stay intact.
+        let base = 100 / steps;
+        let time = base * quality * scale / (2 * steps * 6);
+        let route_space = base * space * scale / (4 * steps * 6);
+        if time + route_space > best.0 + best.1 {
+            best = (time, route_space);
+        }
+    }
+    best
+}
+
+/// Explain the optional named contribution separately from the frozen
+/// baseline terms. The ordinary leaf evaluator continues to reuse its
+/// existing PositionInfo; this fresh calculation is useful to callers
+/// verifying cache parity and displaying the contribution.
+#[cfg(feature = "promotion-route-experiment")]
+pub fn promotion_route_deltas(b: &Board, c: Color) -> (i32, i32) {
+    let info = PositionInfo::new(b);
+    let ours = promotion_route_terms(b, &info, c);
+    let theirs = promotion_route_terms(b, &info, !c);
+    (ours.0 - theirs.0, ours.1 - theirs.1)
+}
+
 /// A source-aligned candidate: the five published categories remain the
 /// only terms. All contextual weights are explicit engineering hypotheses,
 /// not a numerical evaluation function authored by Seirawan.
@@ -1128,7 +1242,8 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
     // It vanishes in pure pawn endings, where opposition may reverse its value.
     let tempo = (5 - central_locks(b)) * phase / 24;
     let initiative = if b.side_to_move() == c { tempo } else { -tempo };
-    Terms {
+    #[allow(unused_mut)]
+    let mut terms = Terms {
         force: delta
             + round_ratio(100 * delta, own + enemy + 100)
             + king_sector_advantage(b, &info, c)
@@ -1148,12 +1263,60 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
             - refined_pawns(b, &info, !c, other_passers),
         king_safety: king_position(b, &info, c, passers, other_passers)
             - king_position(b, &info, !c, other_passers, passers),
+    };
+    #[cfg(feature = "promotion-route-experiment")]
+    {
+        let ours = promotion_route_terms(b, &info, c);
+        let theirs = promotion_route_terms(b, &info, !c);
+        terms.time += ours.0 - theirs.0;
+        terms.space += ours.1 - theirs.1;
     }
+    terms
 }
 
 #[cfg(test)]
 mod source_tests {
     use super::*;
+    #[cfg(feature = "promotion-route-experiment")]
+    #[test]
+    fn promotion_routes_guard_phase_and_intervention() {
+        let free: Board = "7k/8/4P3/8/8/8/8/R6K w - - 0 1".parse().unwrap();
+        let block: Board = "4k3/8/4P3/8/8/8/8/R6K w - - 0 1".parse().unwrap();
+        let covered: Board = "5k2/8/4P3/8/8/8/8/R6K w - - 0 1".parse().unwrap();
+        let score = |b: &Board| promotion_route_terms(b, &PositionInfo::new(b), Color::White).0;
+        assert!(score(&free) > score(&covered));
+        assert!(score(&free) > score(&block));
+        let rear: Board = "7k/8/4P3/8/8/8/8/4R2K w - - 0 1".parse().unwrap();
+        assert!(
+            promotion_route_terms(&rear, &PositionInfo::new(&rear), Color::White).1
+                > promotion_route_terms(&free, &PositionInfo::new(&free), Color::White).1
+        );
+        for fen in [
+            "7k/8/4P3/8/8/8/8/7K w - - 0 1",
+            "7k/8/4P3/8/8/8/8/1Q5K w - - 0 1",
+            "7k/4p3/4P3/8/8/8/8/R6K w - - 0 1",
+            "7k/4R3/4P3/8/8/8/8/7K w - - 0 1",
+            "7k/8/4P3/8/8/8/7K/4r3 b - - 0 1",
+            "7k/5b2/4P3/3K4/8/8/8/R7 w - - 0 1",
+        ] {
+            let b: Board = fen.parse().unwrap();
+            assert_eq!(score(&b), 0, "{fen}");
+        }
+        let mirror: Board = "r6k/8/8/8/8/4p3/8/7K b - - 0 1".parse().unwrap();
+        assert_eq!(
+            promotion_route_terms(&free, &PositionInfo::new(&free), Color::White),
+            promotion_route_terms(&mirror, &PositionInfo::new(&mirror), Color::Black)
+        );
+        assert_eq!(
+            promotion_route_terms(
+                &Board::default(),
+                &PositionInfo::new(&Board::default()),
+                Color::White
+            ),
+            (0, 0)
+        );
+    }
+
     #[test]
     fn bitboard_geometry_matches_original() {
         let mut rng = 0x123456789abcdefu64;
@@ -1231,8 +1394,22 @@ mod source_tests {
                 [expected[0], expected[3]],
                 "{board}"
             );
-            assert_eq!(actual.space, space.parse::<i32>().unwrap(), "{board}");
-            assert_eq!(actual.time, time.parse::<i32>().unwrap(), "{board}");
+            // Frozen data is the v0.19 baseline. Check exact baseline plus
+            // the named opt-in contribution using fresh (uncached) geometry.
+            #[cfg(feature = "promotion-route-experiment")]
+            let (time_delta, space_delta) = promotion_route_deltas(&board, Color::White);
+            #[cfg(not(feature = "promotion-route-experiment"))]
+            let (time_delta, space_delta) = (0, 0);
+            assert_eq!(
+                actual.space,
+                space.parse::<i32>().unwrap() + space_delta,
+                "{board}"
+            );
+            assert_eq!(
+                actual.time,
+                time.parse::<i32>().unwrap() + time_delta,
+                "{board}"
+            );
             assert_eq!(actual, seirawan_terms(&board, Color::White), "{board}");
             if queenless_king_blend(&board) == 0 {
                 assert_eq!(actual.king_safety, expected[4], "{board}");
