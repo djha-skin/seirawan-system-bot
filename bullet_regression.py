@@ -23,7 +23,7 @@ BRIDGE_OVERHEAD_MS = 500
 CLOCK_RESERVE_MS = 120
 DECAY = 2 ** (-1 / 20)
 
-def clock_for(board):
+def clock_for(board, remaining_ms=None):
     m = board.fullmove_number
     # Increment compensates for its own nominal spend, leaving the base
     # clock depleted only by the geometric extra allowance.
@@ -32,6 +32,8 @@ def clock_for(board):
     def remaining(turns):
         return max(0, int(BASE_MS - .9 * BASE_MS * (1 - DECAY ** turns)) - BRIDGE_OVERHEAD_MS)
     own, opp = remaining(own_turns), remaining(opponent_turns)
+    if remaining_ms is not None:
+        own = opp = remaining_ms
     white, black = (own, opp) if board.turn else (opp, own)
     budget = min(INCREMENT_MS + math.floor(.9 * BASE_MS * (1 - DECAY) * DECAY ** (m-1)),
                  max(0, own - CLOCK_RESERVE_MS))
@@ -49,8 +51,8 @@ def setup(engine, options, threads=1):
     config.update(options)
     engine.configure(config)
 
-def one(engine, board):
-    white, black, expected=clock_for(board)
+def one(engine, board, remaining_ms=None):
+    white, black, expected=clock_for(board, remaining_ms)
     limit=chess.engine.Limit(white_clock=white/1000, black_clock=black/1000,
                             white_inc=INCREMENT_MS/1000, black_inc=INCREMENT_MS/1000)
     strings=[]
@@ -75,22 +77,33 @@ def one(engine, board):
                   reason=target[2] if target else None,used_ms=int(target[3]) if target else None,
                   wall_ms=elapsed,diagnostics=strings)
 
-def tactical(before, after, corpus, out, before_options=None, after_options=None, threads=1):
+def tactical(before, after, corpus, out, before_options=None, after_options=None, threads=1, low_clock=False):
     records=[json.loads(line) for line in corpus.read_text().splitlines()]
+    if low_clock:
+        # Fixed subset spanning opening, endgame, previous mate-loss and
+        # differing tactical choices; run each at both residual clocks.
+        selected={('oHvpqE20',13),('a4nUFMNT',48),('rLGoPNDj',85),
+                  ('4dv0KLAL',61),('1qpT1Z65',33),('1qpT1Z65',37),
+                  ('7pOC9A4p',46),('dHhjt0gd',91)}
+        records=[r for r in records if (r['id'],r['ply']) in selected]
+        assert len(records)==len(selected), 'low-clock fixtures missing'
+        records=[(r,ms) for r in records for ms in (700,350)]
+    else:
+        records=[(r,None) for r in records]
     rows=[];out.parent.mkdir(parents=True,exist_ok=True)
     with chess.engine.SimpleEngine.popen_uci([before]) as a, chess.engine.SimpleEngine.popen_uci([after]) as b, chess.engine.SimpleEngine.popen_uci(['/usr/bin/stockfish']) as sf:
         setup(a,before_options or {},threads);setup(b,after_options or {},threads)
         sf.configure(dict(Threads=1,Hash=32))
-        for i,r in enumerate(records):
+        for i,(r,remaining_ms) in enumerate(records):
             with (corpus.parent/(r['id']+'.pgn')).open() as f:g=chess.pgn.read_game(f)
             board=g.board()
             for m in list(g.mainline_moves())[:r['ply']]:board.push(m)
             assert board.fen()==r['fen']
-            white,black,budget=clock_for(board)
+            white,black,budget=clock_for(board, remaining_ms)
             row=dict(fen=board.fen(),game=r['id'],ply=r['ply'],clock='1+1',threads=threads,wtime_ms=white,btime_ms=black,soft_budget_ms=budget)
             infos={}
             for name,e in ([('control',a),('candidate',b)] if i%2==0 else [('candidate',b),('control',a)]):
-                infos[name]=one(e,board)
+                infos[name]=one(e,board,remaining_ms)
             best=sf.analyse(board,chess.engine.Limit(nodes=100000),game=object())
             moves=list(dict.fromkeys([best['pv'][0]]+[m for m,_ in infos.values()]))
             ref=sf.analyse(board,chess.engine.Limit(nodes=250000),multipv=len(moves),root_moves=moves,game=object())
@@ -107,8 +120,9 @@ if __name__=='__main__':
     p.add_argument('--before',required=True);p.add_argument('--after',required=True)
     p.add_argument('--corpus',required=True,type=pathlib.Path);p.add_argument('--out',required=True,type=pathlib.Path)
     p.add_argument('--futility-ab',action='store_true',help='Hold null move on, toggle futility off/on')
+    p.add_argument('--low-clock',action='store_true',help='Run eight fixed tactical fixtures at 700 and 350 ms remaining with 1 s increments')
     p.add_argument('--threads',type=int,default=1,choices=range(1,65))
     a=p.parse_args()
     tactical(a.before,a.after,a.corpus,a.out,
              {'NullMovePruning':True,'FutilityPruning':False} if a.futility_ab else {},
-             {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {},threads=a.threads)
+             {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {},threads=a.threads,low_clock=a.low_clock)
