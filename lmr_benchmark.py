@@ -71,8 +71,18 @@ def match(control,candidate,out,seconds,pairs):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--before',required=True);p.add_argument('--after',required=True)
-    p.add_argument('--out',required=True,type=pathlib.Path);p.add_argument('--corpus',type=pathlib.Path);p.add_argument('--seconds',type=float,required=True);p.add_argument('--pairs',type=int,default=6);a=p.parse_args()
-    if a.corpus:tactical(a.before,a.after,a.corpus,a.out,a.seconds)
-    else:match(a.before,a.after,a.out,a.seconds,a.pairs)
+    p.add_argument('--out',required=True,type=pathlib.Path);p.add_argument('--corpus',type=pathlib.Path);p.add_argument('--seconds',type=float,help="Legacy fixed thinking time. Tactical regression defaults to real 1+1 clocks.");p.add_argument('--pairs',type=int,default=6);p.add_argument('--futility-ab',action='store_true');a=p.parse_args()
+    if a.corpus:
+        if a.seconds is None:
+            from bullet_regression import tactical as bullet_tactical
+            bullet_tactical(a.before,a.after,a.corpus,a.out,
+                           {'NullMovePruning':True,'FutilityPruning':False} if a.futility_ab else {},
+                           {'NullMovePruning':True,'FutilityPruning':True} if a.futility_ab else {})
+        else:
+            if a.futility_ab: p.error('--futility-ab uses real 1+1 tactical clocks')
+            tactical(a.before,a.after,a.corpus,a.out,a.seconds)
+    else:
+        if a.seconds is None: p.error('--seconds is required for fixed-time match games')
+        match(a.before,a.after,a.out,a.seconds,a.pairs)
 
 if __name__=='__main__':main()
