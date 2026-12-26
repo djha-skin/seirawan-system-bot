@@ -410,8 +410,6 @@ impl PawnFacts {
 #[derive(Default)]
 pub(crate) struct PawnCache {
     entries: Vec<Option<PawnFacts>>,
-    #[cfg(feature = "incremental-eval-experiment")]
-    geometry: GeometryCache,
 }
 impl PawnCache {
     fn get(&mut self, b: &Board) -> PawnFacts {
@@ -435,25 +433,7 @@ impl PawnCache {
     }
     pub(crate) fn evaluate(&mut self, b: &Board) -> i32 {
         let facts = self.get(b);
-        #[cfg(feature = "incremental-eval-experiment")]
-        {
-            let info = PositionInfo::with_geometry(b, facts, Some(&mut self.geometry));
-            seirawan_terms_from_info(b, b.side_to_move(), facts, &info).sum()
-        }
-        #[cfg(not(feature = "incremental-eval-experiment"))]
-        {
-            seirawan_terms_with_pawns(b, b.side_to_move(), facts).sum()
-        }
-    }
-    pub(crate) fn geometry_counts(&self) -> (u64, u64) {
-        #[cfg(feature = "incremental-eval-experiment")]
-        {
-            (self.geometry.hits, self.geometry.misses)
-        }
-        #[cfg(not(feature = "incremental-eval-experiment"))]
-        {
-            (0, 0)
-        }
+        seirawan_terms_with_pawns(b, b.side_to_move(), facts).sum()
     }
 }
 /// Absolute pins, independent of whose turn it is. Cozy caches the
@@ -493,70 +473,6 @@ fn space_reach(b: &Board, c: Color, pinned: BitBoard, s: Square, a: BitBoard) ->
     }
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-struct PieceGeometry {
-    attacks: BitBoard,
-    space: i32,
-    king_force: [i32; 2],
-}
-// The most recently evaluated position on a worker. Search often visits
-// close siblings rather than evaluating every parent, so compare exact
-// dependencies to the prior evaluated board, not an assumed last move.
-struct GeometryCache {
-    valid: bool,
-    occupied: BitBoard,
-    pieces: [BitBoard; 6],
-    white: BitBoard,
-    pins: [BitBoard; 2],
-    kings: [Square; 2],
-    entries: [PieceGeometry; 64],
-    hits: u64,
-    misses: u64,
-}
-impl Default for GeometryCache {
-    fn default() -> Self {
-        Self {
-            valid: false,
-            occupied: BitBoard::EMPTY,
-            pieces: [BitBoard::EMPTY; 6],
-            white: BitBoard::EMPTY,
-            pins: [BitBoard::EMPTY; 2],
-            kings: [Square::A1; 2],
-            entries: [PieceGeometry::default(); 64],
-            hits: 0,
-            misses: 0,
-        }
-    }
-}
-#[inline]
-fn piece_geometry(
-    b: &Board,
-    c: Color,
-    piece: Piece,
-    s: Square,
-    pins: BitBoard,
-    zones: [BitBoard; 2],
-    occupied: BitBoard,
-) -> PieceGeometry {
-    let a = match piece {
-        Piece::Pawn => get_pawn_attacks(s, c),
-        Piece::Knight => get_knight_moves(s),
-        Piece::Bishop => get_bishop_moves(s, occupied),
-        Piece::Rook => get_rook_moves(s, occupied),
-        Piece::Queen => get_bishop_moves(s, occupied) | get_rook_moves(s, occupied),
-        Piece::King => get_king_moves(s),
-    };
-    let reach = a | s.bitboard();
-    let value = SEIRAWAN_VALUES[piece as usize];
-    PieceGeometry {
-        attacks: a,
-        space: pop(space_reach(b, c, pins, s, a) & enemy_half(c)),
-        king_force: [
-            value * (!(reach & zones[0]).is_empty()) as i32,
-            value * (!(reach & zones[1]).is_empty()) as i32,
-        ],
-    }
-}
 struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
@@ -574,13 +490,6 @@ impl PositionInfo {
         Self::with_pawns(b, PawnFacts::new(b))
     }
     fn with_pawns(b: &Board, pawn_facts: PawnFacts) -> Self {
-        Self::with_geometry(b, pawn_facts, None)
-    }
-    fn with_geometry(
-        b: &Board,
-        pawn_facts: PawnFacts,
-        mut geometry: Option<&mut GeometryCache>,
-    ) -> Self {
         let mut info = Self {
             attacks: [BitBoard::EMPTY; 64],
             values: [0; 64],
@@ -596,67 +505,36 @@ impl PositionInfo {
             backward: pawn_facts.backward,
             pawn_facts,
         };
-        let kings = [b.king(Color::White), b.king(Color::Black)];
-        let zones = [radius_two(kings[0]), radius_two(kings[1])];
+        let zones = [
+            radius_two(b.king(Color::White)),
+            radius_two(b.king(Color::Black)),
+        ];
         let occupied = b.occupied();
-        let white = b.colors(Color::White);
-        let reuse = geometry
-            .as_ref()
-            .is_some_and(|g| g.valid && g.kings == kings);
-        let changed = geometry
-            .as_ref()
-            .map_or(BitBoard::EMPTY, |g| g.occupied ^ occupied);
-        let same_color = geometry
-            .as_ref()
-            .map_or(BitBoard::EMPTY, |g| !(g.white ^ white));
         for c in [Color::White, Color::Black] {
-            let i = c as usize;
             for piece in PIECES {
-                let same = if reuse {
-                    let g = geometry.as_ref().unwrap();
-                    g.pieces[piece as usize] & same_color & !(g.pins[i] ^ info.pinned[i])
-                } else {
-                    BitBoard::EMPTY
-                };
                 for s in b.colored_pieces(c, piece) {
-                    let unchanged = same.has(s)
-                        && match piece {
-                            Piece::Bishop => (changed & get_bishop_rays(s)).is_empty(),
-                            Piece::Rook => (changed & get_rook_rays(s)).is_empty(),
-                            Piece::Queen => {
-                                (changed & (get_bishop_rays(s) | get_rook_rays(s))).is_empty()
-                            }
-                            _ => true,
-                        };
-                    let contribution = if unchanged {
-                        geometry.as_ref().unwrap().entries[s as usize]
-                    } else {
-                        piece_geometry(b, c, piece, s, info.pinned[i], zones, occupied)
+                    let a = match piece {
+                        Piece::Pawn => get_pawn_attacks(s, c),
+                        Piece::Knight => get_knight_moves(s),
+                        Piece::Bishop => get_bishop_moves(s, occupied),
+                        Piece::Rook => get_rook_moves(s, occupied),
+                        Piece::Queen => get_bishop_moves(s, occupied) | get_rook_moves(s, occupied),
+                        Piece::King => get_king_moves(s),
                     };
-                    if let Some(g) = geometry.as_deref_mut() {
-                        if unchanged {
-                            g.hits += 1;
-                        } else {
-                            g.misses += 1;
-                            g.entries[s as usize] = contribution;
-                        }
-                    }
-                    info.attacks[s as usize] = contribution.attacks;
-                    info.values[s as usize] = SEIRAWAN_VALUES[piece as usize];
-                    info.space[i] += contribution.space;
-                    info.king_force[i][0] += contribution.king_force[0];
-                    info.king_force[i][1] += contribution.king_force[1];
-                    info.all[i] |= contribution.attacks;
+                    info.attacks[s as usize] = a;
+                    let value = SEIRAWAN_VALUES[piece as usize];
+                    info.values[s as usize] = value;
+                    let reach = a | s.bitboard();
+                    info.space[c as usize] +=
+                        pop(space_reach(b, c, info.pinned[c as usize], s, a) & enemy_half(c));
+                    // King value is zero here (mate is scored by search).
+                    info.king_force[c as usize][0] +=
+                        value * (!(reach & zones[0]).is_empty()) as i32;
+                    info.king_force[c as usize][1] +=
+                        value * (!(reach & zones[1]).is_empty()) as i32;
+                    info.all[c as usize] |= a;
                 }
             }
-        }
-        if let Some(g) = geometry {
-            g.valid = true;
-            g.occupied = occupied;
-            g.white = white;
-            g.pins = info.pinned;
-            g.kings = kings;
-            g.pieces = PIECES.map(|p| b.pieces(p));
         }
         info
     }
@@ -1238,14 +1116,6 @@ pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
 }
 fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Terms {
     let info = PositionInfo::with_pawns(b, pawn_facts);
-    seirawan_terms_from_info(b, c, pawn_facts, &info)
-}
-fn seirawan_terms_from_info(
-    b: &Board,
-    c: Color,
-    pawn_facts: PawnFacts,
-    info: &PositionInfo,
-) -> Terms {
     let own = seirawan_material(b, c);
     let enemy = seirawan_material(b, !c);
     let delta = own - enemy;
@@ -1283,73 +1153,6 @@ fn seirawan_terms_from_info(
 
 #[cfg(test)]
 mod source_tests {
-    #[test]
-    fn incremental_geometry_matches_full_recomputation() {
-        let mut cache = GeometryCache::default();
-        let mut rng = 0x7333981u64;
-        let mut count = 0;
-        for _ in 0..35 {
-            let mut b = Board::default();
-            for _ in 0..100 {
-                let mut moves = Vec::new();
-                b.generate_moves(|ms| {
-                    moves.extend(ms);
-                    false
-                });
-                if moves.is_empty() {
-                    break;
-                }
-                rng ^= rng << 13;
-                rng ^= rng >> 7;
-                rng ^= rng << 17;
-                // Visit siblings as well as their parent/child, like search.
-                for offset in 0..moves.len().min(4) {
-                    let mut child = b.clone();
-                    child.play_unchecked(moves[(rng as usize).wrapping_add(offset) % moves.len()]);
-                    let facts = PawnFacts::new(&child);
-                    let old = PositionInfo::with_pawns(&child, facts);
-                    let inc = PositionInfo::with_geometry(&child, facts, Some(&mut cache));
-                    assert_eq!(old.attacks, inc.attacks, "{child}");
-                    assert_eq!(old.space, inc.space, "{child}");
-                    assert_eq!(old.king_force, inc.king_force, "{child}");
-                    assert_eq!(old.all, inc.all, "{child}");
-                    for side in [Color::White, Color::Black] {
-                        assert_eq!(
-                            seirawan_terms_from_info(&child, side, facts, &old),
-                            seirawan_terms_from_info(&child, side, facts, &inc),
-                            "{child}"
-                        );
-                    }
-                    count += 1;
-                }
-                b.play_unchecked(moves[rng as usize % moves.len()]);
-            }
-        }
-        assert!(count > 5000 && cache.hits > cache.misses);
-        // Explicit special transitions: castling, rook movement and promotion;
-        // the dependency comparison uses complete occupancy/piece/king sets.
-        for fen in [
-            "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
-            "4k3/P7/8/8/8/8/8/4K3 w - - 0 1",
-            "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
-        ] {
-            let b: Board = fen.parse().unwrap();
-            b.generate_moves(|ms| {
-                for m in ms {
-                    let mut child = b.clone();
-                    child.play_unchecked(m);
-                    let facts = PawnFacts::new(&child);
-                    let old = PositionInfo::with_pawns(&child, facts);
-                    let inc = PositionInfo::with_geometry(&child, facts, Some(&mut cache));
-                    assert_eq!(old.attacks, inc.attacks);
-                    assert_eq!(old.space, inc.space);
-                    assert_eq!(old.king_force, inc.king_force);
-                }
-                false
-            });
-        }
-    }
-
     use super::*;
     #[test]
     fn bitboard_geometry_matches_original() {

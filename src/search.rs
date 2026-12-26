@@ -464,8 +464,6 @@ pub struct Search {
     eval_memo: Vec<Option<EvalMemoEntry>>,
     pub picker_quiets_staged: u64,
     pub picker_quiets_unsorted: u64,
-    pub geometry_hits: u64,
-    pub geometry_misses: u64,
     pub eval_hits: u64,
     pub eval_misses: u64,
     pawn_cache: PawnCache,
@@ -531,8 +529,6 @@ impl Search {
             eval_memo: Vec::new(),
             picker_quiets_staged: 0,
             picker_quiets_unsorted: 0,
-            geometry_hits: 0,
-            geometry_misses: 0,
             eval_hits: 0,
             eval_misses: 0,
             pawn_cache: PawnCache::default(),
@@ -683,9 +679,7 @@ impl Search {
         }
         self.eval_misses += 1;
         let v = if self.mode == Mode::Seirawan {
-            let v = self.pawn_cache.evaluate(b);
-            (self.geometry_hits, self.geometry_misses) = self.pawn_cache.geometry_counts();
-            v
+            self.pawn_cache.evaluate(b)
         } else {
             evaluate(b, self.mode)
         };
@@ -913,7 +907,7 @@ impl Search {
         }
         while r.pv.len < r.depth.min(MAX_PV) {
             let key = Key::new(&board, &path, self.mode, self.quiescence);
-            let Some(entry) = table.probe_for_depth(key, r.depth - r.pv.len) else {
+            let Some(entry) = table.probe(key) else {
                 break;
             };
             if entry.key != key
@@ -987,7 +981,7 @@ impl Search {
                 .map(|_| Key::new(b, hist, self.mode, self.quiescence))
         };
 
-        let entry = tt_key.and_then(|k| self.table.as_ref()?.probe_for_depth(k, depth));
+        let entry = tt_key.and_then(|k| self.table.as_ref()?.probe(k));
         if let Some(entry) = entry {
             self.tt_hits += 1;
             if entry.generation != self.generation {
@@ -1647,8 +1641,6 @@ impl Search {
             .iter()
             .map(|w| w.picker_quiets_unsorted)
             .sum::<u64>();
-        self.geometry_hits += workers.iter().map(|w| w.geometry_hits).sum::<u64>();
-        self.geometry_misses += workers.iter().map(|w| w.geometry_misses).sum::<u64>();
         self.eval_hits += workers.iter().map(|w| w.eval_hits).sum::<u64>();
         self.eval_misses += workers.iter().map(|w| w.eval_misses).sum::<u64>();
         self.candidates_generated.set(

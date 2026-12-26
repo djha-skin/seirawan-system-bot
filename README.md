@@ -906,3 +906,22 @@ tests matched moves and depths. See the repository's
 `staged-children-benchmark.md`, `exact-eval-stack-benchmark.md`, and
 `bullet-regression-v016.md` for protocols and limitations.
 These are speed measurements, not an Elo claim.
+
+## v0.18.0 exact search speedups
+
+Three default optimizations preserve evaluation, search ordering and
+terminal rules: staged interior move sorting (defer the quiet suffix
+until needed), dense indexed quiet-history scores (32 KiB per worker),
+and bitboard masking of grouped tactical destinations before move
+expansion in quiescence (including legal en passant, quiet promotions
+and every check evasion). Experimental clustered TT and incremental
+geometry are not included. Null-move remains default on, futility off.
+
+The laptop pilot used 21.3% less CPU at fixed depth than v0.17, with
+identical moves, scores and node counts in 55 paired searches. At
+single-thread simulated 1+1 timing, six of 41 searches reached an
+extra ply, three improved their moves and none worsened. Six of 16
+low-clock tests reached an extra ply; one improved, one worsened.
+Identical-depth analysis of the latter confirmed that all versions
+choose the same inferior move at depth 9 and 10. No Elo claim.
+See the repository benchmark notes for protocols and limitations.
