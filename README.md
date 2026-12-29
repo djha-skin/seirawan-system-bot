@@ -1079,3 +1079,11 @@ sequences or tablebases are used. Existing search and terminal conditions
 remain responsible for actually finding mate and avoiding draws. Both
 features are enabled by default; the other evaluation and search defaults
 remain unchanged. See [source, scope and validation](docs/endgame-proofs.md#v021-basic-mate-conversion).
+
+
+### Optional historical opening book pilot
+
+The expanded local repertoire adds 18 screened choices from games involving
+Yasser Seirawan without replacing any prior opening choice. See
+[selection and coverage](docs/opening-repertoire.md). `OwnBook` still defaults
+to false; no evaluation or search behavior is changed with the book disabled.

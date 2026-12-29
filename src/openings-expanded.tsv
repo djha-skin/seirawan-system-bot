@@ -1,0 +1,20 @@
+# Development-only Seirawan move frequency; explicit final choices, not whole-line choices.
+# Existing standard book always wins; see docs/opening-repertoire.md.
+Seirawan games (Yasser 2, opponents 5; 7/7)	e2e4 g7g6 d2d4
+Seirawan games (Yasser 4, opponents 1; 5/8)	g1f3 d7d5 g2g3 c7c5
+Seirawan games (Yasser 0, opponents 8; 8/12)	e2e4 d7d6 d2d4 g7g6 b1c3
+Seirawan games (Yasser 1, opponents 5; 6/10)	e2e4 c7c5 g1f3 e7e6 d2d4
+Seirawan games (Yasser 4, opponents 0; 4/5)	g1f3 d7d5 g2g3 c7c5 f1g2 b8c6
+Seirawan games (Yasser 0, opponents 15; 15/17)	e2e4 e7e6 d2d4 d7d5 b1c3 f8b4 e4e5
+Seirawan games (Yasser 1, opponents 5; 6/6)	e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4
+Seirawan games (Yasser 0, opponents 4; 4/4)	e2e4 e7e6 d2d4 d7d5 b1c3 d5e4 c3e4
+Seirawan games (Yasser 4, opponents 0; 4/4)	g1f3 d7d5 g2g3 c7c5 f1g2 b8c6 d2d4 g8f6
+Seirawan games (Yasser 0, opponents 4; 4/6)	e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 b8d7 e4g5
+Seirawan games (Yasser 0, opponents 3; 3/3)	e2e4 e7e6 d2d4 d7d5 b1c3 d5e4 c3e4 b8d7 g1f3
+Seirawan games (Yasser 0, opponents 3; 3/3)	e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 g8f6 e4f6
+Seirawan games (Yasser 3, opponents 0; 3/4)	g1f3 d7d5 g2g3 c7c5 f1g2 b8c6 d2d4 g8f6 e1g1 c8g4
+Seirawan games (Yasser 0, opponents 4; 4/4)	e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5 f1d3
+Seirawan games (Yasser 0, opponents 4; 4/5)	e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 c8f5 e4g3 f5g6 h2h4 h7h6 g1f3
+Seirawan games (Yasser 0, opponents 4; 4/4)	e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7 f2f4
+Seirawan games (Yasser 0, opponents 4; 4/4)	e2e4 c7c6 d2d4 d7d5 b1d2 d5e4 d2e4 c8f5 e4g3 f5g6 h2h4 h7h6 g1f3 b8d7 h4h5
+Seirawan games (Yasser 0, opponents 3; 3/3)	e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 c1g5 f8e7 e4e5 f6d7 g5e7 d8e7 f2f4 a7a6 g1f3

@@ -2,8 +2,10 @@
 use cozy_chess::{util::parse_uci_move, Board, Move};
 use std::collections::HashMap;
 
-pub const MAX_BOOK_PLIES: usize = 12;
+const LEGACY_MAX_BOOK_PLIES: usize = 12;
+pub const MAX_BOOK_PLIES: usize = 16;
 const LINES: &str = include_str!("openings.tsv");
+const EXTRA: &str = include_str!("openings-expanded.tsv");
 
 struct Choice {
     board: Board,
@@ -16,7 +18,7 @@ pub struct Book {
 }
 
 impl Book {
-    pub fn new() -> Self {
+    fn legacy() -> Self {
         let mut choices = HashMap::new();
         for line in LINES
             .lines()
@@ -25,7 +27,7 @@ impl Book {
             let (name, moves) = line.split_once('\t').expect("opening row");
             let mut board = Board::default();
             for (i, uci) in moves.split_whitespace().enumerate() {
-                assert!(i < MAX_BOOK_PLIES);
+                assert!(i < LEGACY_MAX_BOOK_PLIES);
                 let mv = parse_uci_move(&board, uci).expect("opening notation");
                 assert!(board.is_legal(mv), "invalid opening {name}: {uci}");
                 choices
@@ -39,6 +41,29 @@ impl Book {
             }
         }
         Self { choices }
+    }
+
+    pub fn new() -> Self {
+        let mut book = Self::legacy();
+        // The prefix supplies a legal board and fullmove number, not new
+        // book choices. Only the explicitly screened final move is added.
+        for line in EXTRA.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
+            let (name, path) = line.split_once('\t').expect("expanded opening row");
+            let mut board = Board::default();
+            let mut moves = path.split_whitespace().peekable();
+            for i in 0.. {
+                let notation = moves.next().expect("nonempty expanded path");
+                assert!(i < MAX_BOOK_PLIES);
+                let mv = parse_uci_move(&board, notation).expect("expanded opening notation");
+                assert!(board.is_legal(mv), "invalid expanded opening {name}: {notation}");
+                if moves.peek().is_none() {
+                    book.choices.entry((board.hash(), board.fullmove_number())).or_insert_with(|| Choice { board, mv, name });
+                    break;
+                }
+                board.play_unchecked(mv);
+            }
+        }
+        book
     }
 
     pub fn lookup(&self, board: &Board) -> Option<(Move, &'static str)> {
@@ -92,6 +117,32 @@ mod tests {
         let mut b = Board::default();
         b.play_unchecked(parse_uci_move(&b, "a2a3").unwrap());
         assert!(book.lookup(&b).is_none());
+    }
+
+    #[test]
+    fn expanded_book_preserves_legacy_and_exact_paths() {
+        let legacy = Book::legacy();
+        let book = Book::new();
+        for c in legacy.choices.values() {
+            assert_eq!(book.lookup(&c.board), Some((c.mv, c.name)));
+        }
+        let mut added = 0;
+        for line in EXTRA.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
+            let (name, path) = line.split_once('\t').unwrap();
+            let moves: Vec<_> = path.split_whitespace().collect();
+            let mut board = Board::default();
+            for mv in &moves[..moves.len() - 1] {
+                let mv = parse_uci_move(&board, mv).unwrap();
+                assert!(board.is_legal(mv));
+                board.play_unchecked(mv);
+            }
+            let mv = parse_uci_move(&board, moves.last().unwrap()).unwrap();
+            assert!(board.is_legal(mv));
+            assert!(legacy.lookup(&board).is_none());
+            assert_eq!(book.lookup(&board), Some((mv, name)));
+            added += 1;
+        }
+        assert_eq!(book.choices.len(), legacy.choices.len() + added);
     }
 
     #[test]
