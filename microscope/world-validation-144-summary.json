@@ -1,0 +1,372 @@
+{
+  "count": 144,
+  "meaningful": 107,
+  "all": {
+    "v022": {
+      "accuracy": 74.4538341958106,
+      "cpl": 114.79439252336448,
+      "large": 31,
+      "exact": 22,
+      "better": 0,
+      "worse": 0,
+      "same": 107
+    },
+    "fixed_half": {
+      "accuracy": 79.25788376179113,
+      "cpl": 84.93457943925233,
+      "large": 23,
+      "exact": 24,
+      "better": 13,
+      "worse": 1,
+      "same": 93
+    },
+    "fixed_75": {
+      "accuracy": 81.89088389590039,
+      "cpl": 71.69158878504673,
+      "large": 19,
+      "exact": 25,
+      "better": 20,
+      "worse": 4,
+      "same": 83
+    },
+    "xray_half": {
+      "accuracy": 79.98732268642813,
+      "cpl": 80.32710280373831,
+      "large": 22,
+      "exact": 24,
+      "better": 14,
+      "worse": 1,
+      "same": 92
+    },
+    "xray_75": {
+      "accuracy": 82.62032282053738,
+      "cpl": 67.08411214953271,
+      "large": 18,
+      "exact": 25,
+      "better": 21,
+      "worse": 4,
+      "same": 82
+    },
+    "simple_75": {
+      "accuracy": 77.94482654425312,
+      "cpl": 94.16822429906541,
+      "large": 26,
+      "exact": 24,
+      "better": 12,
+      "worse": 3,
+      "same": 92
+    }
+  },
+  "source": {
+    "world-open": {
+      "n": 54,
+      "metrics": {
+        "v022": {
+          "accuracy": 67.55512078242,
+          "cpl": 150.5,
+          "large": 20,
+          "exact": 8,
+          "better": 0,
+          "worse": 0,
+          "same": 54
+        },
+        "fixed_half": {
+          "accuracy": 72.2536956191113,
+          "cpl": 119.79629629629629,
+          "large": 16,
+          "exact": 9,
+          "better": 7,
+          "worse": 1,
+          "same": 46
+        },
+        "fixed_75": {
+          "accuracy": 76.01204638709362,
+          "cpl": 98.37037037037037,
+          "large": 14,
+          "exact": 10,
+          "better": 13,
+          "worse": 2,
+          "same": 39
+        },
+        "xray_half": {
+          "accuracy": 73.69906534015126,
+          "cpl": 110.66666666666667,
+          "large": 15,
+          "exact": 9,
+          "better": 8,
+          "worse": 1,
+          "same": 45
+        },
+        "xray_75": {
+          "accuracy": 77.4574161081336,
+          "cpl": 89.24074074074075,
+          "large": 13,
+          "exact": 10,
+          "better": 14,
+          "worse": 2,
+          "same": 38
+        },
+        "simple_75": {
+          "accuracy": 71.21182384345566,
+          "cpl": 127.92592592592592,
+          "large": 18,
+          "exact": 9,
+          "better": 8,
+          "worse": 1,
+          "same": 45
+        }
+      }
+    },
+    "world-women": {
+      "n": 53,
+      "metrics": {
+        "v022": {
+          "accuracy": 81.48271201322744,
+          "cpl": 78.41509433962264,
+          "large": 11,
+          "exact": 14,
+          "better": 0,
+          "worse": 0,
+          "same": 53
+        },
+        "fixed_half": {
+          "accuracy": 86.39422639772907,
+          "cpl": 49.41509433962264,
+          "large": 7,
+          "exact": 15,
+          "better": 6,
+          "worse": 0,
+          "same": 47
+        },
+        "fixed_75": {
+          "accuracy": 87.88064286713747,
+          "cpl": 44.509433962264154,
+          "large": 5,
+          "exact": 15,
+          "better": 7,
+          "worse": 2,
+          "same": 44
+        },
+        "xray_half": {
+          "accuracy": 86.39422639772907,
+          "cpl": 49.41509433962264,
+          "large": 7,
+          "exact": 15,
+          "better": 6,
+          "worse": 0,
+          "same": 47
+        },
+        "xray_75": {
+          "accuracy": 87.88064286713747,
+          "cpl": 44.509433962264154,
+          "large": 5,
+          "exact": 15,
+          "better": 7,
+          "worse": 2,
+          "same": 44
+        },
+        "simple_75": {
+          "accuracy": 84.80486703185808,
+          "cpl": 59.77358490566038,
+          "large": 8,
+          "exact": 15,
+          "better": 4,
+          "worse": 2,
+          "same": 47
+        }
+      }
+    }
+  },
+  "phase": {
+    "endgame": {
+      "n": 25,
+      "metrics": {
+        "v022": {
+          "accuracy": 81.91697537573084,
+          "cpl": 90.88,
+          "large": 5,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 25
+        },
+        "fixed_half": {
+          "accuracy": 81.91697537573084,
+          "cpl": 90.88,
+          "large": 5,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 25
+        },
+        "fixed_75": {
+          "accuracy": 83.6871556509394,
+          "cpl": 81.56,
+          "large": 4,
+          "exact": 6,
+          "better": 1,
+          "worse": 1,
+          "same": 23
+        },
+        "xray_half": {
+          "accuracy": 81.91697537573084,
+          "cpl": 90.88,
+          "large": 5,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 25
+        },
+        "xray_75": {
+          "accuracy": 83.6871556509394,
+          "cpl": 81.56,
+          "large": 4,
+          "exact": 6,
+          "better": 1,
+          "worse": 1,
+          "same": 23
+        },
+        "simple_75": {
+          "accuracy": 81.97377513209231,
+          "cpl": 90.24,
+          "large": 5,
+          "exact": 6,
+          "better": 1,
+          "worse": 1,
+          "same": 23
+        }
+      }
+    },
+    "middlegame": {
+      "n": 34,
+      "metrics": {
+        "v022": {
+          "accuracy": 61.642801270644654,
+          "cpl": 179,
+          "large": 16,
+          "exact": 4,
+          "better": 0,
+          "worse": 0,
+          "same": 34
+        },
+        "fixed_half": {
+          "accuracy": 68.31413373966608,
+          "cpl": 133.8235294117647,
+          "large": 13,
+          "exact": 4,
+          "better": 6,
+          "worse": 0,
+          "same": 28
+        },
+        "fixed_75": {
+          "accuracy": 74.33834643454954,
+          "cpl": 101.88235294117646,
+          "large": 10,
+          "exact": 4,
+          "better": 11,
+          "worse": 2,
+          "same": 21
+        },
+        "xray_half": {
+          "accuracy": 70.60972094367074,
+          "cpl": 119.32352941176471,
+          "large": 12,
+          "exact": 4,
+          "better": 7,
+          "worse": 0,
+          "same": 27
+        },
+        "xray_75": {
+          "accuracy": 76.6339336385542,
+          "cpl": 87.38235294117646,
+          "large": 9,
+          "exact": 4,
+          "better": 12,
+          "worse": 2,
+          "same": 20
+        },
+        "simple_75": {
+          "accuracy": 68.02763843041552,
+          "cpl": 139.8235294117647,
+          "large": 13,
+          "exact": 4,
+          "better": 7,
+          "worse": 2,
+          "same": 25
+        }
+      }
+    },
+    "opening": {
+      "n": 48,
+      "metrics": {
+        "v022": {
+          "accuracy": 79.64126315326136,
+          "cpl": 81.77083333333333,
+          "large": 10,
+          "exact": 12,
+          "better": 0,
+          "worse": 0,
+          "same": 48
+        },
+        "fixed_half": {
+          "accuracy": 85.62476314520278,
+          "cpl": 47.208333333333336,
+          "large": 5,
+          "exact": 14,
+          "better": 7,
+          "worse": 1,
+          "same": 40
+        },
+        "fixed_75": {
+          "accuracy": 86.30503972527441,
+          "cpl": 45.166666666666664,
+          "large": 5,
+          "exact": 15,
+          "better": 8,
+          "worse": 1,
+          "same": 39
+        },
+        "xray_half": {
+          "accuracy": 85.62476314520278,
+          "cpl": 47.208333333333336,
+          "large": 5,
+          "exact": 14,
+          "better": 7,
+          "worse": 1,
+          "same": 40
+        },
+        "xray_75": {
+          "accuracy": 86.30503972527441,
+          "cpl": 45.166666666666664,
+          "large": 5,
+          "exact": 15,
+          "better": 8,
+          "worse": 1,
+          "same": 39
+        },
+        "simple_75": {
+          "accuracy": 82.8710907353885,
+          "cpl": 63.875,
+          "large": 8,
+          "exact": 14,
+          "better": 4,
+          "worse": 0,
+          "same": 44
+        }
+      }
+    }
+  },
+  "mate_transitions": {
+    "v022": 3,
+    "fixed_half": 3,
+    "fixed_75": 3,
+    "xray_half": 3,
+    "xray_75": 3,
+    "simple_75": 3
+  },
+  "delta_xray75_ci95": [
+    4.814560785188176,
+    11.898984767364283
+  ],
+  "fixture_sha256": "17c668235cd4dc1b9ad77b23fdc57f7811efca7f459ceaf4a0c7acd4a9614d0a"
+}

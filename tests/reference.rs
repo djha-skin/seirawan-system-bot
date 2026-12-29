@@ -28,12 +28,16 @@ fn python_reference_positions() {
         let aligned_white = eval::seirawan_terms(&b, Color::White).values();
         let expected_aligned: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
         #[cfg(feature = "available-force")]
-        let force_delta: i32 = include_str!("available-force-reference.tsv")
-            .lines()
-            .nth(n)
-            .unwrap()
-            .parse()
-            .unwrap();
+        let force_delta: i32 = if cfg!(feature = "local-force-reserves") {
+            include_str!("local-force-reserves-reference.tsv")
+        } else {
+            include_str!("available-force-reference.tsv")
+        }
+        .lines()
+        .nth(n)
+        .unwrap()
+        .parse()
+        .unwrap();
         #[cfg(not(feature = "available-force"))]
         let force_delta = 0;
         assert_eq!(

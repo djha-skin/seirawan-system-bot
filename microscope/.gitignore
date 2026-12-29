@@ -1,0 +1,5 @@
+/sources/
+/depth/
+/*.jsonl
+/*.log
+/__pycache__/

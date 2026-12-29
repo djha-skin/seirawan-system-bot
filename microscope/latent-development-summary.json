@@ -1,0 +1,307 @@
+{
+  "human55": {
+    "n": 55,
+    "variants": {
+      "xray75": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "promotion": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "fork_np": {
+        "acc": 84.86093870701771,
+        "cpl": 50.90909090909091,
+        "large": 9,
+        "better": 1,
+        "worse": 1,
+        "changed": 2
+      },
+      "fork_all": {
+        "acc": 85.26299291649929,
+        "cpl": 49.8,
+        "large": 9,
+        "better": 2,
+        "worse": 2,
+        "changed": 4
+      },
+      "pawn_time": {
+        "acc": 84.65856422591624,
+        "cpl": 51.72727272727273,
+        "large": 10,
+        "better": 3,
+        "worse": 0,
+        "changed": 3
+      },
+      "trapped": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 85.77707749213735,
+        "cpl": 47.29090909090909,
+        "large": 9,
+        "better": 4,
+        "worse": 2,
+        "changed": 6
+      }
+    }
+  },
+  "seirawan98": {
+    "n": 98,
+    "variants": {
+      "xray75": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "promotion": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "fork_np": {
+        "acc": 84.6593595089976,
+        "cpl": 55.316326530612244,
+        "large": 14,
+        "better": 0,
+        "worse": 1,
+        "changed": 1
+      },
+      "fork_all": {
+        "acc": 84.6593595089976,
+        "cpl": 55.316326530612244,
+        "large": 14,
+        "better": 0,
+        "worse": 1,
+        "changed": 1
+      },
+      "pawn_time": {
+        "acc": 84.04977813815262,
+        "cpl": 61.326530612244895,
+        "large": 14,
+        "better": 2,
+        "worse": 2,
+        "changed": 4
+      },
+      "trapped": {
+        "acc": 85.0854449364838,
+        "cpl": 54.09183673469388,
+        "large": 14,
+        "better": 3,
+        "worse": 1,
+        "changed": 4
+      },
+      "combined": {
+        "acc": 85.15865438296531,
+        "cpl": 53.94897959183673,
+        "large": 13,
+        "better": 4,
+        "worse": 2,
+        "changed": 6
+      }
+    }
+  },
+  "external64": {
+    "n": 64,
+    "variants": {
+      "xray75": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "promotion": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "fork_np": {
+        "acc": 83.70577348959723,
+        "cpl": 56.359375,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 2
+      },
+      "fork_all": {
+        "acc": 83.70577348959723,
+        "cpl": 56.359375,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 2
+      },
+      "pawn_time": {
+        "acc": 83.02810055043264,
+        "cpl": 58.34375,
+        "large": 10,
+        "better": 1,
+        "worse": 1,
+        "changed": 2
+      },
+      "trapped": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 83.30892574667659,
+        "cpl": 57.46875,
+        "large": 10,
+        "better": 2,
+        "worse": 1,
+        "changed": 4
+      }
+    }
+  },
+  "external49": {
+    "n": 49,
+    "variants": {
+      "xray75": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "promotion": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "fork_np": {
+        "acc": 83.37232637316573,
+        "cpl": 68.95918367346938,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "fork_all": {
+        "acc": 83.37232637316573,
+        "cpl": 68.95918367346938,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "pawn_time": {
+        "acc": 82.90459186037776,
+        "cpl": 70.59183673469387,
+        "large": 11,
+        "better": 0,
+        "worse": 1,
+        "changed": 1
+      },
+      "trapped": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 83.25582651405938,
+        "cpl": 69.26530612244898,
+        "large": 10,
+        "better": 1,
+        "worse": 1,
+        "changed": 2
+      }
+    }
+  },
+  "all": {
+    "n": 266,
+    "variants": {
+      "xray75": {
+        "acc": 83.96210036245739,
+        "cpl": 58.285714285714285,
+        "large": 45,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "promotion": {
+        "acc": 83.96210036245739,
+        "cpl": 58.285714285714285,
+        "large": 45,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "fork_np": {
+        "acc": 84.23452013679353,
+        "cpl": 57.169172932330824,
+        "large": 43,
+        "better": 3,
+        "worse": 2,
+        "changed": 6
+      },
+      "fork_all": {
+        "acc": 84.31765164627281,
+        "cpl": 56.93984962406015,
+        "large": 43,
+        "better": 4,
+        "worse": 3,
+        "changed": 8
+      },
+      "pawn_time": {
+        "acc": 83.71888242988928,
+        "cpl": 60.330827067669176,
+        "large": 45,
+        "better": 6,
+        "worse": 4,
+        "changed": 10
+      },
+      "trapped": {
+        "acc": 84.10187783540641,
+        "cpl": 57.93609022556391,
+        "large": 45,
+        "better": 3,
+        "worse": 1,
+        "changed": 4
+      },
+      "combined": {
+        "acc": 84.49095540817432,
+        "cpl": 56.2406015037594,
+        "large": 42,
+        "better": 11,
+        "worse": 6,
+        "changed": 18
+      }
+    }
+  }
+}

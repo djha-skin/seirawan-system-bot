@@ -1,0 +1,187 @@
+{
+  "human55": {
+    "n": 55,
+    "variants": {
+      "xray75": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "forktrap_protected": {
+        "acc": 85.26299291649929,
+        "cpl": 49.8,
+        "large": 9,
+        "better": 2,
+        "worse": 2,
+        "changed": 4
+      },
+      "cage": {
+        "acc": 85.17190149769701,
+        "cpl": 49.54545454545455,
+        "large": 9,
+        "better": 2,
+        "worse": 1,
+        "changed": 3
+      },
+      "protected_combined": {
+        "acc": 85.13334917985287,
+        "cpl": 49.763636363636365,
+        "large": 9,
+        "better": 2,
+        "worse": 2,
+        "changed": 4
+      }
+    }
+  },
+  "seirawan98": {
+    "n": 98,
+    "variants": {
+      "xray75": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "forktrap_protected": {
+        "acc": 85.03875550700208,
+        "cpl": 54.36734693877551,
+        "large": 14,
+        "better": 3,
+        "worse": 2,
+        "changed": 5
+      },
+      "cage": {
+        "acc": 85.11877501387477,
+        "cpl": 53.683673469387756,
+        "large": 14,
+        "better": 2,
+        "worse": 1,
+        "changed": 3
+      },
+      "protected_combined": {
+        "acc": 85.45148158239755,
+        "cpl": 53.01020408163265,
+        "large": 14,
+        "better": 5,
+        "worse": 3,
+        "changed": 8
+      }
+    }
+  },
+  "external64": {
+    "n": 64,
+    "variants": {
+      "xray75": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "forktrap_protected": {
+        "acc": 83.70577348959723,
+        "cpl": 56.359375,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 2
+      },
+      "cage": {
+        "acc": 84.60441374054622,
+        "cpl": 53.5625,
+        "large": 9,
+        "better": 5,
+        "worse": 0,
+        "changed": 5
+      },
+      "protected_combined": {
+        "acc": 84.88523893679017,
+        "cpl": 52.6875,
+        "large": 9,
+        "better": 6,
+        "worse": 0,
+        "changed": 7
+      }
+    }
+  },
+  "external49": {
+    "n": 49,
+    "variants": {
+      "xray75": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "forktrap_protected": {
+        "acc": 83.37232637316573,
+        "cpl": 68.95918367346938,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "cage": {
+        "acc": 82.47837953870854,
+        "cpl": 72.14285714285714,
+        "large": 11,
+        "better": 1,
+        "worse": 3,
+        "changed": 4
+      },
+      "protected_combined": {
+        "acc": 82.82961419239017,
+        "cpl": 70.81632653061224,
+        "large": 10,
+        "better": 2,
+        "worse": 3,
+        "changed": 5
+      }
+    }
+  },
+  "all": {
+    "n": 266,
+    "variants": {
+      "xray75": {
+        "acc": 83.96210036245739,
+        "cpl": 58.285714285714285,
+        "large": 45,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "forktrap_protected": {
+        "acc": 84.45742911922183,
+        "cpl": 56.590225563909776,
+        "large": 43,
+        "better": 7,
+        "worse": 4,
+        "changed": 12
+      },
+      "cage": {
+        "acc": 84.51961507716068,
+        "cpl": 56.19924812030075,
+        "large": 43,
+        "better": 10,
+        "worse": 5,
+        "changed": 15
+      },
+      "protected_combined": {
+        "acc": 84.766487922363,
+        "cpl": 55.54135338345865,
+        "large": 42,
+        "better": 15,
+        "worse": 8,
+        "changed": 24
+      }
+    }
+  }
+}

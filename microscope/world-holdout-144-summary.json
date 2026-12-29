@@ -1,0 +1,512 @@
+{
+  "count": 144,
+  "meaningful": 117,
+  "all": {
+    "v022": {
+      "accuracy": 71.76006144405865,
+      "cpl": 121.62393162393163,
+      "large": 40,
+      "exact": 18,
+      "better": 0,
+      "worse": 0,
+      "same": 117
+    },
+    "v022_escape": {
+      "accuracy": 71.76006144405865,
+      "cpl": 121.62393162393163,
+      "large": 40,
+      "exact": 18,
+      "better": 0,
+      "worse": 0,
+      "same": 117
+    },
+    "xray75": {
+      "accuracy": 79.01926938488639,
+      "cpl": 83.51282051282051,
+      "large": 28,
+      "exact": 23,
+      "better": 20,
+      "worse": 5,
+      "same": 92
+    },
+    "xray_escape": {
+      "accuracy": 79.01926938488639,
+      "cpl": 83.51282051282051,
+      "large": 28,
+      "exact": 23,
+      "better": 20,
+      "worse": 5,
+      "same": 92
+    },
+    "fork_all": {
+      "accuracy": 79.31078672751565,
+      "cpl": 79.42735042735043,
+      "large": 28,
+      "exact": 24,
+      "better": 20,
+      "worse": 4,
+      "same": 93
+    },
+    "trapped": {
+      "accuracy": 78.68927391070144,
+      "cpl": 84.88034188034187,
+      "large": 29,
+      "exact": 23,
+      "better": 19,
+      "worse": 5,
+      "same": 93
+    },
+    "forktrap": {
+      "accuracy": 79.31078672751565,
+      "cpl": 79.42735042735043,
+      "large": 28,
+      "exact": 24,
+      "better": 20,
+      "worse": 4,
+      "same": 93
+    },
+    "xray_escape_forktrap": {
+      "accuracy": 79.31078672751565,
+      "cpl": 79.42735042735043,
+      "large": 28,
+      "exact": 24,
+      "better": 20,
+      "worse": 4,
+      "same": 93
+    }
+  },
+  "source": {
+    "world-open": {
+      "n": 61,
+      "metrics": {
+        "v022": {
+          "accuracy": 72.79426685181197,
+          "cpl": 118.36065573770492,
+          "large": 20,
+          "exact": 11,
+          "better": 0,
+          "worse": 0,
+          "same": 61
+        },
+        "v022_escape": {
+          "accuracy": 72.79426685181197,
+          "cpl": 118.36065573770492,
+          "large": 20,
+          "exact": 11,
+          "better": 0,
+          "worse": 0,
+          "same": 61
+        },
+        "xray75": {
+          "accuracy": 76.93501676774511,
+          "cpl": 95.31147540983606,
+          "large": 16,
+          "exact": 12,
+          "better": 9,
+          "worse": 4,
+          "same": 48
+        },
+        "xray_escape": {
+          "accuracy": 76.93501676774511,
+          "cpl": 95.31147540983606,
+          "large": 16,
+          "exact": 12,
+          "better": 9,
+          "worse": 4,
+          "same": 48
+        },
+        "fork_all": {
+          "accuracy": 77.43609579463325,
+          "cpl": 87.62295081967213,
+          "large": 16,
+          "exact": 12,
+          "better": 9,
+          "worse": 3,
+          "same": 49
+        },
+        "trapped": {
+          "accuracy": 76.30207462873464,
+          "cpl": 97.93442622950819,
+          "large": 17,
+          "exact": 12,
+          "better": 8,
+          "worse": 4,
+          "same": 49
+        },
+        "forktrap": {
+          "accuracy": 77.43609579463325,
+          "cpl": 87.62295081967213,
+          "large": 16,
+          "exact": 12,
+          "better": 9,
+          "worse": 3,
+          "same": 49
+        },
+        "xray_escape_forktrap": {
+          "accuracy": 77.43609579463325,
+          "cpl": 87.62295081967213,
+          "large": 16,
+          "exact": 12,
+          "better": 9,
+          "worse": 3,
+          "same": 49
+        }
+      }
+    },
+    "world-women": {
+      "n": 56,
+      "metrics": {
+        "v022": {
+          "accuracy": 70.63351626775592,
+          "cpl": 125.17857142857143,
+          "large": 20,
+          "exact": 7,
+          "better": 0,
+          "worse": 0,
+          "same": 56
+        },
+        "v022_escape": {
+          "accuracy": 70.63351626775592,
+          "cpl": 125.17857142857143,
+          "large": 20,
+          "exact": 7,
+          "better": 0,
+          "worse": 0,
+          "same": 56
+        },
+        "xray75": {
+          "accuracy": 81.28961598570099,
+          "cpl": 70.66071428571429,
+          "large": 12,
+          "exact": 11,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        },
+        "xray_escape": {
+          "accuracy": 81.28961598570099,
+          "cpl": 70.66071428571429,
+          "large": 12,
+          "exact": 11,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        },
+        "fork_all": {
+          "accuracy": 81.35286077940539,
+          "cpl": 70.5,
+          "large": 12,
+          "exact": 12,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        },
+        "trapped": {
+          "accuracy": 81.28961598570099,
+          "cpl": 70.66071428571429,
+          "large": 12,
+          "exact": 11,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        },
+        "forktrap": {
+          "accuracy": 81.35286077940539,
+          "cpl": 70.5,
+          "large": 12,
+          "exact": 12,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        },
+        "xray_escape_forktrap": {
+          "accuracy": 81.35286077940539,
+          "cpl": 70.5,
+          "large": 12,
+          "exact": 12,
+          "better": 11,
+          "worse": 1,
+          "same": 44
+        }
+      }
+    }
+  },
+  "phase": {
+    "endgame": {
+      "n": 28,
+      "metrics": {
+        "v022": {
+          "accuracy": 79.90430277634421,
+          "cpl": 91.21428571428571,
+          "large": 7,
+          "exact": 7,
+          "better": 0,
+          "worse": 0,
+          "same": 28
+        },
+        "v022_escape": {
+          "accuracy": 79.90430277634421,
+          "cpl": 91.21428571428571,
+          "large": 7,
+          "exact": 7,
+          "better": 0,
+          "worse": 0,
+          "same": 28
+        },
+        "xray75": {
+          "accuracy": 84.20710725769155,
+          "cpl": 69.17857142857143,
+          "large": 5,
+          "exact": 7,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        },
+        "xray_escape": {
+          "accuracy": 84.20710725769155,
+          "cpl": 69.17857142857143,
+          "large": 5,
+          "exact": 7,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        },
+        "fork_all": {
+          "accuracy": 84.33359684510036,
+          "cpl": 68.85714285714286,
+          "large": 5,
+          "exact": 8,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        },
+        "trapped": {
+          "accuracy": 84.20710725769155,
+          "cpl": 69.17857142857143,
+          "large": 5,
+          "exact": 7,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        },
+        "forktrap": {
+          "accuracy": 84.33359684510036,
+          "cpl": 68.85714285714286,
+          "large": 5,
+          "exact": 8,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        },
+        "xray_escape_forktrap": {
+          "accuracy": 84.33359684510036,
+          "cpl": 68.85714285714286,
+          "large": 5,
+          "exact": 8,
+          "better": 4,
+          "worse": 2,
+          "same": 22
+        }
+      }
+    },
+    "middlegame": {
+      "n": 41,
+      "metrics": {
+        "v022": {
+          "accuracy": 65.96896574748007,
+          "cpl": 149.26829268292684,
+          "large": 16,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 41
+        },
+        "v022_escape": {
+          "accuracy": 65.96896574748007,
+          "cpl": 149.26829268292684,
+          "large": 16,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 41
+        },
+        "xray75": {
+          "accuracy": 76.537686695074,
+          "cpl": 92.17073170731707,
+          "large": 11,
+          "exact": 8,
+          "better": 10,
+          "worse": 3,
+          "same": 28
+        },
+        "xray_escape": {
+          "accuracy": 76.537686695074,
+          "cpl": 92.17073170731707,
+          "large": 11,
+          "exact": 8,
+          "better": 10,
+          "worse": 3,
+          "same": 28
+        },
+        "fork_all": {
+          "accuracy": 77.28319451556611,
+          "cpl": 80.73170731707317,
+          "large": 11,
+          "exact": 8,
+          "better": 10,
+          "worse": 2,
+          "same": 29
+        },
+        "trapped": {
+          "accuracy": 75.59599229313159,
+          "cpl": 96.07317073170732,
+          "large": 12,
+          "exact": 8,
+          "better": 9,
+          "worse": 3,
+          "same": 29
+        },
+        "forktrap": {
+          "accuracy": 77.28319451556611,
+          "cpl": 80.73170731707317,
+          "large": 11,
+          "exact": 8,
+          "better": 10,
+          "worse": 2,
+          "same": 29
+        },
+        "xray_escape_forktrap": {
+          "accuracy": 77.28319451556611,
+          "cpl": 80.73170731707317,
+          "large": 11,
+          "exact": 8,
+          "better": 10,
+          "worse": 2,
+          "same": 29
+        }
+      }
+    },
+    "opening": {
+      "n": 48,
+      "metrics": {
+        "v022": {
+          "accuracy": 71.9558149077196,
+          "cpl": 115.75,
+          "large": 17,
+          "exact": 5,
+          "better": 0,
+          "worse": 0,
+          "same": 48
+        },
+        "v022_escape": {
+          "accuracy": 71.9558149077196,
+          "cpl": 115.75,
+          "large": 17,
+          "exact": 5,
+          "better": 0,
+          "worse": 0,
+          "same": 48
+        },
+        "xray75": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        },
+        "xray_escape": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        },
+        "fork_all": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        },
+        "trapped": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        },
+        "forktrap": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        },
+        "xray_escape_forktrap": {
+          "accuracy": 78.11271583996479,
+          "cpl": 84.47916666666667,
+          "large": 12,
+          "exact": 8,
+          "better": 6,
+          "worse": 0,
+          "same": 42
+        }
+      }
+    }
+  },
+  "mate_transitions": {
+    "v022": 3,
+    "v022_escape": 3,
+    "xray75": 2,
+    "xray_escape": 2,
+    "fork_all": 2,
+    "trapped": 2,
+    "forktrap": 2,
+    "xray_escape_forktrap": 2
+  },
+  "delta_vs_xray75_ci95": {
+    "v022": [
+      -11.445038743753463,
+      -3.4503233924480226
+    ],
+    "v022_escape": [
+      -11.363494873976629,
+      -3.38238414474978
+    ],
+    "xray75": [
+      0.0,
+      0.0
+    ],
+    "xray_escape": [
+      0.0,
+      0.0
+    ],
+    "fork_all": [
+      -0.959715410183501,
+      1.803996425699928
+    ],
+    "trapped": [
+      -0.9899864225548405,
+      0.0
+    ],
+    "forktrap": [
+      -0.959715410183501,
+      1.803996425699928
+    ],
+    "xray_escape_forktrap": [
+      -0.959715410183501,
+      1.803996425699928
+    ]
+  },
+  "fixture_sha256": "2e1438879c9a474788bb2157a4ec85015e309b71f4a5537d7644d5534a6397b8"
+}

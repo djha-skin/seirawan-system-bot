@@ -1,0 +1,147 @@
+{
+  "human55": {
+    "n": 55,
+    "variants": {
+      "xray75": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "capture_tempo": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "all_time": {
+        "acc": 85.13334917985287,
+        "cpl": 49.763636363636365,
+        "large": 9,
+        "better": 2,
+        "worse": 2,
+        "changed": 4
+      }
+    }
+  },
+  "seirawan98": {
+    "n": 98,
+    "variants": {
+      "xray75": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "capture_tempo": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "all_time": {
+        "acc": 85.45148158239755,
+        "cpl": 53.01020408163265,
+        "large": 14,
+        "better": 5,
+        "worse": 3,
+        "changed": 8
+      }
+    }
+  },
+  "external64": {
+    "n": 64,
+    "variants": {
+      "xray75": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "capture_tempo": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "all_time": {
+        "acc": 84.88523893679017,
+        "cpl": 52.6875,
+        "large": 9,
+        "better": 6,
+        "worse": 0,
+        "changed": 7
+      }
+    }
+  },
+  "external49": {
+    "n": 49,
+    "variants": {
+      "xray75": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "capture_tempo": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "all_time": {
+        "acc": 82.82961419239017,
+        "cpl": 70.81632653061224,
+        "large": 10,
+        "better": 2,
+        "worse": 3,
+        "changed": 5
+      }
+    }
+  },
+  "all": {
+    "n": 266,
+    "variants": {
+      "xray75": {
+        "acc": 83.96210036245739,
+        "cpl": 58.285714285714285,
+        "large": 45,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "capture_tempo": {
+        "acc": 83.96210036245739,
+        "cpl": 58.285714285714285,
+        "large": 45,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "all_time": {
+        "acc": 84.766487922363,
+        "cpl": 55.54135338345865,
+        "large": 42,
+        "better": 15,
+        "worse": 8,
+        "changed": 24
+      }
+    }
+  }
+}

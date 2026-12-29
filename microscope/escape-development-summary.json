@@ -1,0 +1,41 @@
+{
+  "n": 266,
+  "metrics": {
+    "v022": {
+      "accuracy": 78.06863749133205,
+      "cpl": 91.4812030075188,
+      "large": 73,
+      "changed_from_xray": 50
+    },
+    "v022_escape": {
+      "accuracy": 78.04624877141957,
+      "cpl": 91.8609022556391,
+      "large": 73,
+      "changed_from_xray": 52
+    },
+    "xray75": {
+      "accuracy": 83.96210036245739,
+      "cpl": 58.285714285714285,
+      "large": 45,
+      "changed_from_xray": 0
+    },
+    "xray_escape": {
+      "accuracy": 83.93971164254489,
+      "cpl": 58.66541353383459,
+      "large": 45,
+      "changed_from_xray": 2
+    },
+    "forktrap": {
+      "accuracy": 84.45742911922183,
+      "cpl": 56.590225563909776,
+      "large": 43,
+      "changed_from_xray": 12
+    },
+    "xray_escape_forktrap": {
+      "accuracy": 84.43504039930934,
+      "cpl": 56.96992481203007,
+      "large": 43,
+      "changed_from_xray": 14
+    }
+  }
+}

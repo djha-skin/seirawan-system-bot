@@ -1334,6 +1334,136 @@ fn available_force(b: &Board, info: &PositionInfo) -> i32 {
     }
 }
 
+/// Raw attack geometry on a target using only an occupancy mask. All
+/// piece identities stay on their initial squares; vacated origins are
+/// removed by occupancy. The moving target's identity never attacks itself.
+#[cfg(feature = "local-force-reserves")]
+#[inline]
+fn ledger_attackers(b: &Board, side: Color, target: Square, occupied: BitBoard) -> BitBoard {
+    let queens = b.pieces(Piece::Queen);
+    ((get_bishop_moves(target, occupied) & (b.pieces(Piece::Bishop) | queens))
+        | (get_rook_moves(target, occupied) & (b.pieces(Piece::Rook) | queens))
+        | (get_knight_moves(target) & b.pieces(Piece::Knight))
+        | (get_pawn_attacks(target, !side) & b.pieces(Piece::Pawn))
+        | (get_king_moves(target) & b.pieces(Piece::King)))
+        & b.colors(side)
+        & occupied
+}
+
+#[cfg(feature = "local-force-reserves")]
+#[inline]
+fn ledger_legal_origins(
+    b: &Board,
+    side: Color,
+    target: Square,
+    occupied: BitBoard,
+    mut attackers: BitBoard,
+) -> BitBoard {
+    if attackers.is_empty() {
+        return attackers;
+    }
+    let king = b.king(side);
+    let queens = b.pieces(Piece::Queen);
+    let snipers = b.colors(!side)
+        & occupied
+        & ((get_bishop_rays(king) & (b.pieces(Piece::Bishop) | queens))
+            | (get_rook_rays(king) & (b.pieces(Piece::Rook) | queens)));
+    for sniper in snipers {
+        let blockers = get_between_rays(king, sniper) & occupied;
+        if blockers.len() == 1
+            && !(blockers & attackers).is_empty()
+            && !get_line_rays(king, sniper).has(target)
+        {
+            attackers &= !blockers;
+        }
+    }
+    attackers
+}
+
+#[cfg(feature = "local-force-reserves")]
+#[inline]
+fn ledger_least(b: &Board, a: BitBoard) -> Option<Square> {
+    for pieces in [
+        b.pieces(Piece::Pawn),
+        b.pieces(Piece::Knight) | b.pieces(Piece::Bishop),
+        b.pieces(Piece::Rook),
+        b.pieces(Piece::Queen),
+        b.pieces(Piece::King),
+    ] {
+        if let Some(s) = (a & pieces).into_iter().next() {
+            return Some(s);
+        }
+    }
+    None
+}
+
+/// One deterministic local exchange ledger. Vacating a participant can
+/// reveal previously blocked reserves or release an absolute pin. No move
+/// is played on the Board and no alternate capture/reply tree is searched.
+#[cfg(feature = "local-force-reserves")]
+#[inline]
+fn reserve_exchange(b: &Board, target: Square, double_check: bool) -> i32 {
+    let Some(mut victim) = b.piece_on(target) else {
+        return 0;
+    };
+    if victim == Piece::King {
+        return 0;
+    }
+    let mut occupied = b.occupied();
+    let mut side = b.side_to_move();
+    let mut credits = [0i32; 32];
+    let mut n = 0;
+    loop {
+        let raw = ledger_attackers(b, side, target, occupied);
+        let mut a = ledger_legal_origins(b, side, target, occupied, raw);
+        if n == 0 && double_check {
+            a &= b.pieces(Piece::King);
+        }
+        let Some(s) = ledger_least(b, a) else {
+            break;
+        };
+        let piece = b.piece_on(s).unwrap();
+        let next = occupied & !s.bitboard();
+        if piece == Piece::King {
+            if !ledger_attackers(b, !side, target, next).is_empty() {
+                break;
+            }
+            credits[n] = SEIRAWAN_VALUES[victim as usize];
+            n += 1;
+            break;
+        }
+        let promotes = piece == Piece::Pawn
+            && target.rank() as usize == if side == Color::White { 7 } else { 0 };
+        credits[n] = SEIRAWAN_VALUES[victim as usize] + if promotes { 800 } else { 0 };
+        n += 1;
+        victim = if promotes { Piece::Queen } else { piece };
+        occupied = next;
+        side = !side;
+    }
+    let mut gain = 0;
+    for &credit in credits[..n].iter().rev() {
+        gain = (credit - gain).max(0);
+    }
+    gain
+}
+
+#[cfg(feature = "local-force-reserves")]
+#[inline]
+fn local_force_reserves(b: &Board, info: &PositionInfo) -> i32 {
+    let us = b.side_to_move();
+    let checkers = b.checkers();
+    let targets = if checkers.is_empty() {
+        b.colors(!us) & !b.pieces(Piece::King) & info.all[us as usize]
+    } else {
+        checkers
+    };
+    let mut gain = 0;
+    for target in targets {
+        gain = gain.max(reserve_exchange(b, target, checkers.len() > 1));
+    }
+    gain * 3 / 4
+}
+
 pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
     seirawan_terms_with_pawns(b, c, PawnFacts::new(b))
 }
@@ -1375,7 +1505,10 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
     };
     #[cfg(feature = "available-force")]
     {
+        #[cfg(not(feature = "local-force-reserves"))]
         let opportunity = available_force(b, &info);
+        #[cfg(feature = "local-force-reserves")]
+        let opportunity = local_force_reserves(b, &info);
         terms.force += if c == b.side_to_move() {
             opportunity
         } else {
@@ -1426,6 +1559,32 @@ mod source_tests {
             n += 1;
         }
         assert!(n > 5000 && checked > 100);
+    }
+
+    #[cfg(feature = "local-force-reserves")]
+    #[test]
+    fn reserve_force_matches_independent_static_children() {
+        let mut n = 0;
+        let mut checked = 0;
+        for row in include_str!("../tests/local-force-reserves-children.tsv").lines() {
+            let (fen, delta) = row.split_once('\t').unwrap();
+            let b: Board = fen.parse().unwrap();
+            let expected: i32 = delta.parse().unwrap();
+            let sign = if b.side_to_move() == Color::White {
+                1
+            } else {
+                -1
+            };
+            assert_eq!(
+                local_force_reserves(&b, &PositionInfo::new(&b)) * sign,
+                expected,
+                "{fen}"
+            );
+            checked += usize::from(!b.checkers().is_empty());
+            n += 1;
+        }
+        assert!(n > 10000 && checked > 100);
+        println!("Verified {n} local-reserve children, {checked} checked");
     }
 
     #[cfg(feature = "promotion-route-experiment")]
@@ -1536,7 +1695,14 @@ mod source_tests {
             .zip(include_str!("../tests/source-aligned.tsv").lines())
             .zip(include_str!("../tests/source-aligned-space-v013.tsv").lines())
             .zip(include_str!("../tests/source-aligned-time-v014.tsv").lines())
-            .zip(include_str!("../tests/available-force-reference.tsv").lines())
+            .zip(
+                if cfg!(feature = "local-force-reserves") {
+                    include_str!("../tests/local-force-reserves-reference.tsv")
+                } else {
+                    include_str!("../tests/available-force-reference.tsv")
+                }
+                .lines(),
+            )
         {
             let board: Board = line.split('\t').next().unwrap().parse().unwrap();
             let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
