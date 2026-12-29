@@ -3,3 +3,4 @@
 /*.jsonl
 /*.log
 /__pycache__/
+/depth-opt/

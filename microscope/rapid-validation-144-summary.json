@@ -1,0 +1,335 @@
+{
+  "count": 144,
+  "meaningful": 108,
+  "all": {
+    "v022": {
+      "accuracy": 73.77986702861183,
+      "cpl": 113.28703703703704,
+      "large": 37,
+      "exact": 23,
+      "better": 0,
+      "worse": 0,
+      "same": 108
+    },
+    "xray75": {
+      "accuracy": 81.05731231510121,
+      "cpl": 70.48148148148148,
+      "large": 25,
+      "exact": 27,
+      "better": 19,
+      "worse": 4,
+      "same": 85
+    },
+    "forktrap_protected": {
+      "accuracy": 82.50574600659222,
+      "cpl": 63.94444444444444,
+      "large": 22,
+      "exact": 28,
+      "better": 22,
+      "worse": 3,
+      "same": 83
+    },
+    "cage": {
+      "accuracy": 82.32661685949301,
+      "cpl": 64.62962962962963,
+      "large": 23,
+      "exact": 28,
+      "better": 23,
+      "worse": 5,
+      "same": 80
+    },
+    "protected_combined": {
+      "accuracy": 82.76059514019784,
+      "cpl": 63.157407407407405,
+      "large": 22,
+      "exact": 28,
+      "better": 24,
+      "worse": 4,
+      "same": 80
+    }
+  },
+  "source": {
+    "rapid-open": {
+      "n": 57,
+      "metrics": {
+        "v022": {
+          "accuracy": 73.56195381560487,
+          "cpl": 113.87719298245614,
+          "large": 20,
+          "exact": 14,
+          "better": 0,
+          "worse": 0,
+          "same": 57
+        },
+        "xray75": {
+          "accuracy": 79.67266877607344,
+          "cpl": 74.75438596491227,
+          "large": 15,
+          "exact": 15,
+          "better": 7,
+          "worse": 1,
+          "same": 49
+        },
+        "forktrap_protected": {
+          "accuracy": 81.81644240646013,
+          "cpl": 64.43859649122807,
+          "large": 13,
+          "exact": 16,
+          "better": 10,
+          "worse": 0,
+          "same": 47
+        },
+        "cage": {
+          "accuracy": 82.07766686018421,
+          "cpl": 63.666666666666664,
+          "large": 13,
+          "exact": 16,
+          "better": 11,
+          "worse": 2,
+          "same": 44
+        },
+        "protected_combined": {
+          "accuracy": 82.29931444908131,
+          "cpl": 62.94736842105263,
+          "large": 13,
+          "exact": 16,
+          "better": 12,
+          "worse": 1,
+          "same": 44
+        }
+      }
+    },
+    "rapid-women": {
+      "n": 51,
+      "metrics": {
+        "v022": {
+          "accuracy": 74.02341709020786,
+          "cpl": 112.62745098039215,
+          "large": 17,
+          "exact": 9,
+          "better": 0,
+          "worse": 0,
+          "same": 51
+        },
+        "xray75": {
+          "accuracy": 82.60485509401461,
+          "cpl": 65.70588235294117,
+          "large": 10,
+          "exact": 12,
+          "better": 12,
+          "worse": 3,
+          "same": 36
+        },
+        "forktrap_protected": {
+          "accuracy": 83.27614414791631,
+          "cpl": 63.3921568627451,
+          "large": 9,
+          "exact": 12,
+          "better": 12,
+          "worse": 3,
+          "same": 36
+        },
+        "cage": {
+          "accuracy": 82.60485509401461,
+          "cpl": 65.70588235294117,
+          "large": 10,
+          "exact": 12,
+          "better": 12,
+          "worse": 3,
+          "same": 36
+        },
+        "protected_combined": {
+          "accuracy": 83.27614414791631,
+          "cpl": 63.3921568627451,
+          "large": 9,
+          "exact": 12,
+          "better": 12,
+          "worse": 3,
+          "same": 36
+        }
+      }
+    }
+  },
+  "phase": {
+    "endgame": {
+      "n": 27,
+      "metrics": {
+        "v022": {
+          "accuracy": 75.7757620181463,
+          "cpl": 109.62962962962963,
+          "large": 10,
+          "exact": 6,
+          "better": 0,
+          "worse": 0,
+          "same": 27
+        },
+        "xray75": {
+          "accuracy": 81.02682020319544,
+          "cpl": 83.81481481481481,
+          "large": 8,
+          "exact": 6,
+          "better": 2,
+          "worse": 0,
+          "same": 25
+        },
+        "forktrap_protected": {
+          "accuracy": 83.09177403520333,
+          "cpl": 75.33333333333333,
+          "large": 7,
+          "exact": 7,
+          "better": 3,
+          "worse": 0,
+          "same": 24
+        },
+        "cage": {
+          "accuracy": 83.26720535017168,
+          "cpl": 74.77777777777777,
+          "large": 7,
+          "exact": 7,
+          "better": 4,
+          "worse": 0,
+          "same": 23
+        },
+        "protected_combined": {
+          "accuracy": 83.26720535017168,
+          "cpl": 74.77777777777777,
+          "large": 7,
+          "exact": 7,
+          "better": 4,
+          "worse": 0,
+          "same": 23
+        }
+      }
+    },
+    "middlegame": {
+      "n": 33,
+      "metrics": {
+        "v022": {
+          "accuracy": 67.64382238264672,
+          "cpl": 150.78787878787878,
+          "large": 14,
+          "exact": 7,
+          "better": 0,
+          "worse": 0,
+          "same": 33
+        },
+        "xray75": {
+          "accuracy": 80.7312752752773,
+          "cpl": 70.87878787878788,
+          "large": 7,
+          "exact": 10,
+          "better": 10,
+          "worse": 1,
+          "same": 22
+        },
+        "forktrap_protected": {
+          "accuracy": 83.3992502040555,
+          "cpl": 57.666666666666664,
+          "large": 5,
+          "exact": 10,
+          "better": 11,
+          "worse": 1,
+          "same": 21
+        },
+        "cage": {
+          "accuracy": 82.36180348438923,
+          "cpl": 61.24242424242424,
+          "large": 6,
+          "exact": 10,
+          "better": 11,
+          "worse": 1,
+          "same": 21
+        },
+        "protected_combined": {
+          "accuracy": 83.3992502040555,
+          "cpl": 57.666666666666664,
+          "large": 5,
+          "exact": 10,
+          "better": 11,
+          "worse": 1,
+          "same": 21
+        }
+      }
+    },
+    "opening": {
+      "n": 48,
+      "metrics": {
+        "v022": {
+          "accuracy": 76.87570679109972,
+          "cpl": 89.5625,
+          "large": 13,
+          "exact": 10,
+          "better": 0,
+          "worse": 0,
+          "same": 48
+        },
+        "xray75": {
+          "accuracy": 81.29861459292715,
+          "cpl": 62.708333333333336,
+          "large": 10,
+          "exact": 11,
+          "better": 7,
+          "worse": 3,
+          "same": 38
+        },
+        "forktrap_protected": {
+          "accuracy": 81.56182110474245,
+          "cpl": 61.854166666666664,
+          "large": 10,
+          "exact": 11,
+          "better": 8,
+          "worse": 2,
+          "same": 38
+        },
+        "cage": {
+          "accuracy": 81.77334502887012,
+          "cpl": 61.25,
+          "large": 10,
+          "exact": 11,
+          "better": 8,
+          "worse": 4,
+          "same": 36
+        },
+        "protected_combined": {
+          "accuracy": 82.03655154068542,
+          "cpl": 60.395833333333336,
+          "large": 10,
+          "exact": 11,
+          "better": 9,
+          "worse": 3,
+          "same": 36
+        }
+      }
+    }
+  },
+  "mate_transitions": {
+    "v022": 3,
+    "xray75": 3,
+    "forktrap_protected": 3,
+    "cage": 3,
+    "protected_combined": 3
+  },
+  "delta_vs_xray75_ci95": {
+    "v022": [
+      -11.37076490417358,
+      -3.762180820758721
+    ],
+    "xray75": [
+      0.0,
+      0.0
+    ],
+    "forktrap_protected": [
+      0.11698067191790969,
+      3.1783684094942113
+    ],
+    "cage": [
+      0.04071510675002957,
+      2.900325712220456
+    ],
+    "protected_combined": [
+      0.3216770013199892,
+      3.444175083398431
+    ]
+  },
+  "fixture_sha256": "5fca5ec1b6b75b125db74994172a4a6ad8c2077eed0cbaccc5bce541d2fb66d8"
+}

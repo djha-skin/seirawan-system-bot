@@ -1363,6 +1363,10 @@ fn ledger_legal_origins(
         return attackers;
     }
     let king = b.king(side);
+    // No off-ray pin can constrain an attacker not on a king ray.
+    if (attackers & (get_bishop_rays(king) | get_rook_rays(king))).is_empty() {
+        return attackers;
+    }
     let queens = b.pieces(Piece::Queen);
     let snipers = b.colors(!side)
         & occupied
@@ -1402,7 +1406,7 @@ fn ledger_least(b: &Board, a: BitBoard) -> Option<Square> {
 /// is played on the Board and no alternate capture/reply tree is searched.
 #[cfg(feature = "local-force-reserves")]
 #[inline]
-fn reserve_exchange(b: &Board, target: Square, double_check: bool) -> i32 {
+fn reserve_exchange(b: &Board, target: Square, double_check: bool, initial_pins: BitBoard) -> i32 {
     let Some(mut victim) = b.piece_on(target) else {
         return 0;
     };
@@ -1415,7 +1419,20 @@ fn reserve_exchange(b: &Board, target: Square, double_check: bool) -> i32 {
     let mut n = 0;
     loop {
         let raw = ledger_attackers(b, side, target, occupied);
-        let mut a = ledger_legal_origins(b, side, target, occupied, raw);
+        let mut a = if n == 0 {
+            // Reuse exact pins from initial PositionInfo. Subsequent reserve
+            // transfers can expose new pins and must recompute geometry.
+            let mut a = raw;
+            let king = b.king(side);
+            for pinned in raw & initial_pins {
+                if !get_line_rays(king, pinned).has(target) {
+                    a &= !pinned.bitboard();
+                }
+            }
+            a
+        } else {
+            ledger_legal_origins(b, side, target, occupied, raw)
+        };
         if n == 0 && double_check {
             a &= b.pieces(Piece::King);
         }
@@ -1453,13 +1470,39 @@ fn local_force_reserves(b: &Board, info: &PositionInfo) -> i32 {
     let us = b.side_to_move();
     let checkers = b.checkers();
     let targets = if checkers.is_empty() {
-        b.colors(!us) & !b.pieces(Piece::King) & info.all[us as usize]
+        let reach = info
+            .available_attacks
+            .iter()
+            .copied()
+            .fold(BitBoard::EMPTY, |a, b| a | b);
+        b.colors(!us) & !b.pieces(Piece::King) & reach
     } else {
         checkers
     };
+    // Process high nominal material first. A local ledger can never earn
+    // more than the starting victim plus a first-capture promotion bonus;
+    // do not examine a target that cannot improve the current maximum.
     let mut gain = 0;
-    for target in targets {
-        gain = gain.max(reserve_exchange(b, target, checkers.len() > 1));
+    let groups = [
+        (b.pieces(Piece::Queen), 900),
+        (b.pieces(Piece::Rook), 500),
+        (b.pieces(Piece::Bishop) | b.pieces(Piece::Knight), 300),
+        (b.pieces(Piece::Pawn), 100),
+    ];
+    for (pieces, value) in groups {
+        for target in targets & pieces {
+            let promotion = target.rank() as usize == if us == Color::White { 7 } else { 0 }
+                && info.available_attacks[Piece::Pawn as usize].has(target);
+            if gain >= value + if promotion { 800 } else { 0 } {
+                continue;
+            }
+            gain = gain.max(reserve_exchange(
+                b,
+                target,
+                checkers.len() > 1,
+                info.pinned[us as usize],
+            ));
+        }
     }
     gain * 3 / 4
 }

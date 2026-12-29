@@ -64,3 +64,24 @@ the exact 72 paired real-clock diagnostic is underway. No deployment.
   not change choices on exposed development roots, so not included.
 - Safe-promotion and general pawn harassment screens did not convincingly
   improve the exposed aggregate. Do not stack unverified adjustments.
+
+## Follow-up validation and performance
+
+The independent World Rapid cohort has 108 common meaningful roots.
+v0.22 73.78%; reserves 81.06%; protected fork/trap 82.51%; restricted
+king-escape geometry 82.33%; combined 82.76%. Combined large errors
+25→22 relative to reserves, paired bootstrap interval +0.32..+3.44
+accuracy points; mate-transition counts unchanged. Still research only:
+a second independent replication and a speed-conscious Rust design are
+needed before considering inclusion, especially since the earlier
+unprotected fork/trap rule did not independently transfer.
+
+Initial Rust candidate: 72 paired real-clock roots, median 8→8,
+mean depth 8.96→8.89, gained 6/lost 11; searched accuracy 91.94→92.49%
+on 48 comparable roots, mean CPL 25.13→23.65, no mate-transition difference.
+Lossless optimization (pin-aware initial reach, reuse initial exact pins,
+skip pin work off king rays, descending target values with a sound
+promotion-aware upper bound) passes all 64 tests, including all 13,021
+child deltas. Full static evaluator 1452.9→1570.6 ns/position in separate
+same-core runs, approximately 8% versus v0.22 (initial candidate 1885.5 ns).
+Optimized matched-clock gate is pending; no live changes.
