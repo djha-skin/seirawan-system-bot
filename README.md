@@ -1081,9 +1081,22 @@ features are enabled by default; the other evaluation and search defaults
 remain unchanged. See [source, scope and validation](docs/endgame-proofs.md#v021-basic-mate-conversion).
 
 
-### Optional historical opening book pilot
+### Optional expanded historical opening book
 
 The expanded local repertoire adds 18 screened choices from games involving
 Yasser Seirawan without replacing any prior opening choice. See
 [selection and coverage](docs/opening-repertoire.md). `OwnBook` still defaults
 to false; no evaluation or search behavior is changed with the book disabled.
+
+## v0.22: available Force and expanded opening book
+
+The five principles remain the complete evaluation framework. Force now
+credits the side to move half of its single largest immediately available
+approximate exchange, including capture of a checking piece. Material is
+not treated as fully usable if it is directly vulnerable. This is a
+static, pin-compatible assessment, not a search or calculation of a whole
+exchange sequence. The third experimental local-force exchange ledger is
+not included. All other positional terms, search settings and terminal
+rules remain unchanged. See [the formula and static validation](docs/available-force-v022.md),
+[paired depth and accuracy gate](docs/v022-release-gate.md), and
+[expanded optional opening book](docs/opening-repertoire.md).
