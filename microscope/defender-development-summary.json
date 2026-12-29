@@ -1,0 +1,426 @@
+{
+  "all": {
+    "n": 598,
+    "variants": {
+      "base": {
+        "acc": 82.23033024460503,
+        "cpl": 66.99832775919732,
+        "large": 116,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 82.26768692975217,
+        "cpl": 66.89632107023411,
+        "large": 116,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "removal": {
+        "acc": 82.35593342583333,
+        "cpl": 66.35953177257525,
+        "large": 115,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "relative_pin": {
+        "acc": 82.23033024460503,
+        "cpl": 66.99832775919732,
+        "large": 116,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 82.39329011098047,
+        "cpl": 66.25752508361204,
+        "large": 115,
+        "better": 2,
+        "worse": 0,
+        "changed": 2
+      },
+      "combined_75": {
+        "acc": 82.45564983457393,
+        "cpl": 65.96822742474916,
+        "large": 115,
+        "better": 4,
+        "worse": 0,
+        "changed": 4
+      }
+    }
+  },
+  "external49": {
+    "n": 49,
+    "variants": {
+      "base": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined_75": {
+        "acc": 83.02109171948412,
+        "cpl": 70.28571428571429,
+        "large": 11,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      }
+    }
+  },
+  "external64": {
+    "n": 64,
+    "variants": {
+      "base": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 83.77399982019693,
+        "cpl": 56.28125,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "removal": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 83.42494829335327,
+        "cpl": 57.234375,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 83.77399982019693,
+        "cpl": 56.28125,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "combined_75": {
+        "acc": 83.77399982019693,
+        "cpl": 56.28125,
+        "large": 10,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      }
+    }
+  },
+  "human55": {
+    "n": 55,
+    "variants": {
+      "base": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined_75": {
+        "acc": 84.09992209842477,
+        "cpl": 54.6,
+        "large": 10,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      }
+    }
+  },
+  "rapid-validation-144-results.jsonl": {
+    "n": 108,
+    "variants": {
+      "base": {
+        "acc": 81.05731231510121,
+        "cpl": 70.48148148148148,
+        "large": 25,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 81.05731231510121,
+        "cpl": 70.48148148148148,
+        "large": 25,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 81.05731231510121,
+        "cpl": 70.48148148148148,
+        "large": 25,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 81.05731231510121,
+        "cpl": 70.48148148148148,
+        "large": 25,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 81.05731231510121,
+        "cpl": 70.48148148148148,
+        "large": 25,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined_75": {
+        "acc": 81.19628581713471,
+        "cpl": 69.99074074074075,
+        "large": 25,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      }
+    }
+  },
+  "seirawan98": {
+    "n": 98,
+    "variants": {
+      "base": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 84.7060489384793,
+        "cpl": 55.04081632653061,
+        "large": 14,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined_75": {
+        "acc": 84.93341604551267,
+        "cpl": 53.816326530612244,
+        "large": 14,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      }
+    }
+  },
+  "world-holdout-144-results.jsonl": {
+    "n": 117,
+    "variants": {
+      "base": {
+        "acc": 79.01926938488639,
+        "cpl": 83.51282051282051,
+        "large": 28,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 79.01926938488639,
+        "cpl": 83.51282051282051,
+        "large": 28,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 79.66124120005328,
+        "cpl": 80.24786324786325,
+        "large": 27,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "relative_pin": {
+        "acc": 79.01926938488639,
+        "cpl": 83.51282051282051,
+        "large": 28,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 79.66124120005328,
+        "cpl": 80.24786324786325,
+        "large": 27,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      },
+      "combined_75": {
+        "acc": 79.66124120005328,
+        "cpl": 80.24786324786325,
+        "large": 27,
+        "better": 1,
+        "worse": 0,
+        "changed": 1
+      }
+    }
+  },
+  "world-validation-144-results.jsonl": {
+    "n": 107,
+    "variants": {
+      "base": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "overload": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "removal": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "relative_pin": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      },
+      "combined_75": {
+        "acc": 82.62032282053738,
+        "cpl": 67.08411214953271,
+        "large": 18,
+        "better": 0,
+        "worse": 0,
+        "changed": 0
+      }
+    }
+  }
+}

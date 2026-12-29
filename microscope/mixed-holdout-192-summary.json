@@ -1,0 +1,666 @@
+{
+  "count": 192,
+  "meaningful": 154,
+  "all": {
+    "v022": {
+      "accuracy": 73.66324473892975,
+      "cpl": 118.98701298701299,
+      "large": 50,
+      "exact": 43,
+      "better": 0,
+      "worse": 0,
+      "same": 154
+    },
+    "xray75": {
+      "accuracy": 84.7383587506067,
+      "cpl": 54.75974025974026,
+      "large": 25,
+      "exact": 53,
+      "better": 35,
+      "worse": 4,
+      "same": 115
+    },
+    "forktrap_protected": {
+      "accuracy": 85.38836124332758,
+      "cpl": 51.324675324675326,
+      "large": 24,
+      "exact": 54,
+      "better": 37,
+      "worse": 3,
+      "same": 114
+    },
+    "cage": {
+      "accuracy": 84.7383587506067,
+      "cpl": 54.75974025974026,
+      "large": 25,
+      "exact": 53,
+      "better": 35,
+      "worse": 4,
+      "same": 115
+    },
+    "protected_combined": {
+      "accuracy": 84.99506250974954,
+      "cpl": 53.142857142857146,
+      "large": 25,
+      "exact": 54,
+      "better": 36,
+      "worse": 4,
+      "same": 114
+    },
+    "defender75": {
+      "accuracy": 85.13343433136465,
+      "cpl": 52.5,
+      "large": 24,
+      "exact": 53,
+      "better": 36,
+      "worse": 4,
+      "same": 114
+    },
+    "discovery": {
+      "accuracy": 84.94168581715884,
+      "cpl": 53.72077922077922,
+      "large": 24,
+      "exact": 53,
+      "better": 35,
+      "worse": 4,
+      "same": 115
+    },
+    "motifs_all": {
+      "accuracy": 85.39013809050749,
+      "cpl": 50.883116883116884,
+      "large": 24,
+      "exact": 54,
+      "better": 37,
+      "worse": 4,
+      "same": 113
+    }
+  },
+  "source": {
+    "blitz-open": {
+      "n": 38,
+      "metrics": {
+        "v022": {
+          "accuracy": 74.05201204150899,
+          "cpl": 123,
+          "large": 12,
+          "exact": 12,
+          "better": 0,
+          "worse": 0,
+          "same": 38
+        },
+        "xray75": {
+          "accuracy": 85.53699128079771,
+          "cpl": 52.73684210526316,
+          "large": 6,
+          "exact": 15,
+          "better": 9,
+          "worse": 0,
+          "same": 29
+        },
+        "forktrap_protected": {
+          "accuracy": 85.70555903008213,
+          "cpl": 52.31578947368421,
+          "large": 6,
+          "exact": 16,
+          "better": 10,
+          "worse": 0,
+          "same": 28
+        },
+        "cage": {
+          "accuracy": 85.53699128079771,
+          "cpl": 52.73684210526316,
+          "large": 6,
+          "exact": 15,
+          "better": 9,
+          "worse": 0,
+          "same": 29
+        },
+        "protected_combined": {
+          "accuracy": 85.70555903008213,
+          "cpl": 52.31578947368421,
+          "large": 6,
+          "exact": 16,
+          "better": 10,
+          "worse": 0,
+          "same": 28
+        },
+        "defender75": {
+          "accuracy": 85.53699128079771,
+          "cpl": 52.73684210526316,
+          "large": 6,
+          "exact": 15,
+          "better": 9,
+          "worse": 0,
+          "same": 29
+        },
+        "discovery": {
+          "accuracy": 85.53699128079771,
+          "cpl": 52.73684210526316,
+          "large": 6,
+          "exact": 15,
+          "better": 9,
+          "worse": 0,
+          "same": 29
+        },
+        "motifs_all": {
+          "accuracy": 85.70555903008213,
+          "cpl": 52.31578947368421,
+          "large": 6,
+          "exact": 16,
+          "better": 10,
+          "worse": 0,
+          "same": 28
+        }
+      }
+    },
+    "blitz-women": {
+      "n": 33,
+      "metrics": {
+        "v022": {
+          "accuracy": 73.85339077108677,
+          "cpl": 111.72727272727273,
+          "large": 12,
+          "exact": 11,
+          "better": 0,
+          "worse": 0,
+          "same": 33
+        },
+        "xray75": {
+          "accuracy": 82.38318829536028,
+          "cpl": 68.96969696969697,
+          "large": 7,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        },
+        "forktrap_protected": {
+          "accuracy": 85.4090883773425,
+          "cpl": 52.72727272727273,
+          "large": 5,
+          "exact": 13,
+          "better": 7,
+          "worse": 1,
+          "same": 25
+        },
+        "cage": {
+          "accuracy": 82.38318829536028,
+          "cpl": 68.96969696969697,
+          "large": 7,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        },
+        "protected_combined": {
+          "accuracy": 83.5736942873117,
+          "cpl": 61.21212121212121,
+          "large": 6,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        },
+        "defender75": {
+          "accuracy": 82.38318829536028,
+          "cpl": 68.96969696969697,
+          "large": 7,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        },
+        "discovery": {
+          "accuracy": 83.33204793927031,
+          "cpl": 64.12121212121212,
+          "large": 6,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        },
+        "motifs_all": {
+          "accuracy": 83.5736942873117,
+          "cpl": 61.21212121212121,
+          "large": 6,
+          "exact": 13,
+          "better": 6,
+          "worse": 2,
+          "same": 25
+        }
+      }
+    },
+    "rapid-open": {
+      "n": 42,
+      "metrics": {
+        "v022": {
+          "accuracy": 72.91747289199108,
+          "cpl": 129.04761904761904,
+          "large": 15,
+          "exact": 11,
+          "better": 0,
+          "worse": 0,
+          "same": 42
+        },
+        "xray75": {
+          "accuracy": 86.7439404254241,
+          "cpl": 50.095238095238095,
+          "large": 6,
+          "exact": 14,
+          "better": 12,
+          "worse": 2,
+          "same": 28
+        },
+        "forktrap_protected": {
+          "accuracy": 86.59727629925253,
+          "cpl": 50.642857142857146,
+          "large": 7,
+          "exact": 14,
+          "better": 12,
+          "worse": 2,
+          "same": 28
+        },
+        "cage": {
+          "accuracy": 86.7439404254241,
+          "cpl": 50.095238095238095,
+          "large": 6,
+          "exact": 14,
+          "better": 12,
+          "worse": 2,
+          "same": 28
+        },
+        "protected_combined": {
+          "accuracy": 86.59727629925253,
+          "cpl": 50.642857142857146,
+          "large": 7,
+          "exact": 14,
+          "better": 12,
+          "worse": 2,
+          "same": 28
+        },
+        "defender75": {
+          "accuracy": 88.19255088820327,
+          "cpl": 41.80952380952381,
+          "large": 5,
+          "exact": 14,
+          "better": 13,
+          "worse": 2,
+          "same": 27
+        },
+        "discovery": {
+          "accuracy": 86.7439404254241,
+          "cpl": 50.095238095238095,
+          "large": 6,
+          "exact": 14,
+          "better": 12,
+          "worse": 2,
+          "same": 28
+        },
+        "motifs_all": {
+          "accuracy": 88.04588676203169,
+          "cpl": 42.357142857142854,
+          "large": 6,
+          "exact": 14,
+          "better": 13,
+          "worse": 2,
+          "same": 27
+        }
+      }
+    },
+    "rapid-women": {
+      "n": 41,
+      "metrics": {
+        "v022": {
+          "accuracy": 73.91384086117927,
+          "cpl": 110.8048780487805,
+          "large": 11,
+          "exact": 9,
+          "better": 0,
+          "worse": 0,
+          "same": 41
+        },
+        "xray75": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "forktrap_protected": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "cage": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "protected_combined": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "defender75": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "discovery": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        },
+        "motifs_all": {
+          "accuracy": 83.83928944654676,
+          "cpl": 49.97560975609756,
+          "large": 6,
+          "exact": 11,
+          "better": 8,
+          "worse": 0,
+          "same": 33
+        }
+      }
+    }
+  },
+  "phase": {
+    "endgame": {
+      "n": 40,
+      "metrics": {
+        "v022": {
+          "accuracy": 76.2506507566215,
+          "cpl": 110.475,
+          "large": 12,
+          "exact": 12,
+          "better": 0,
+          "worse": 0,
+          "same": 40
+        },
+        "xray75": {
+          "accuracy": 85.00574790020853,
+          "cpl": 64.65,
+          "large": 7,
+          "exact": 15,
+          "better": 7,
+          "worse": 1,
+          "same": 32
+        },
+        "forktrap_protected": {
+          "accuracy": 86.87944562343829,
+          "cpl": 54.85,
+          "large": 6,
+          "exact": 16,
+          "better": 9,
+          "worse": 0,
+          "same": 31
+        },
+        "cage": {
+          "accuracy": 85.00574790020853,
+          "cpl": 64.65,
+          "large": 7,
+          "exact": 15,
+          "better": 7,
+          "worse": 1,
+          "same": 32
+        },
+        "protected_combined": {
+          "accuracy": 85.36524549916285,
+          "cpl": 61.85,
+          "large": 7,
+          "exact": 16,
+          "better": 8,
+          "worse": 1,
+          "same": 31
+        },
+        "defender75": {
+          "accuracy": 85.00574790020853,
+          "cpl": 64.65,
+          "large": 7,
+          "exact": 15,
+          "better": 7,
+          "worse": 1,
+          "same": 32
+        },
+        "discovery": {
+          "accuracy": 85.00574790020853,
+          "cpl": 64.65,
+          "large": 7,
+          "exact": 15,
+          "better": 7,
+          "worse": 1,
+          "same": 32
+        },
+        "motifs_all": {
+          "accuracy": 85.36524549916285,
+          "cpl": 61.85,
+          "large": 7,
+          "exact": 16,
+          "better": 8,
+          "worse": 1,
+          "same": 31
+        }
+      }
+    },
+    "middlegame": {
+      "n": 50,
+      "metrics": {
+        "v022": {
+          "accuracy": 65.76708604500823,
+          "cpl": 169.56,
+          "large": 21,
+          "exact": 14,
+          "better": 0,
+          "worse": 0,
+          "same": 50
+        },
+        "xray75": {
+          "accuracy": 82.48947617776608,
+          "cpl": 62.28,
+          "large": 9,
+          "exact": 20,
+          "better": 17,
+          "worse": 1,
+          "same": 32
+        },
+        "forktrap_protected": {
+          "accuracy": 82.99252567676257,
+          "cpl": 59.54,
+          "large": 9,
+          "exact": 20,
+          "better": 17,
+          "worse": 1,
+          "same": 32
+        },
+        "cage": {
+          "accuracy": 82.48947617776608,
+          "cpl": 62.28,
+          "large": 9,
+          "exact": 20,
+          "better": 17,
+          "worse": 1,
+          "same": 32
+        },
+        "protected_combined": {
+          "accuracy": 82.99252567676257,
+          "cpl": 59.54,
+          "large": 9,
+          "exact": 20,
+          "better": 17,
+          "worse": 1,
+          "same": 32
+        },
+        "defender75": {
+          "accuracy": 83.70630896650059,
+          "cpl": 55.32,
+          "large": 8,
+          "exact": 20,
+          "better": 18,
+          "worse": 1,
+          "same": 31
+        },
+        "discovery": {
+          "accuracy": 83.1157235427467,
+          "cpl": 59.08,
+          "large": 8,
+          "exact": 20,
+          "better": 17,
+          "worse": 1,
+          "same": 32
+        },
+        "motifs_all": {
+          "accuracy": 84.20935846549708,
+          "cpl": 52.58,
+          "large": 8,
+          "exact": 20,
+          "better": 18,
+          "worse": 1,
+          "same": 31
+        }
+      }
+    },
+    "opening": {
+      "n": 64,
+      "metrics": {
+        "v022": {
+          "accuracy": 78.21498995749859,
+          "cpl": 84.796875,
+          "large": 17,
+          "exact": 17,
+          "better": 0,
+          "worse": 0,
+          "same": 64
+        },
+        "xray75": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "forktrap_protected": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "cage": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "protected_combined": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "defender75": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "discovery": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        },
+        "motifs_all": {
+          "accuracy": 86.32818004213729,
+          "cpl": 42.703125,
+          "large": 9,
+          "exact": 18,
+          "better": 11,
+          "worse": 2,
+          "same": 51
+        }
+      }
+    }
+  },
+  "mate_transitions": {
+    "v022": 0,
+    "xray75": 0,
+    "forktrap_protected": 0,
+    "cage": 0,
+    "protected_combined": 0,
+    "defender75": 0,
+    "discovery": 0,
+    "motifs_all": 0
+  },
+  "delta_vs_xray75_ci95": {
+    "v022": [
+      -15.041773936930896,
+      -7.161837530375999
+    ],
+    "xray75": [
+      0.0,
+      0.0
+    ],
+    "forktrap_protected": [
+      -0.0399993071377034,
+      1.7819157077865635
+    ],
+    "cage": [
+      0.0,
+      0.0
+    ],
+    "protected_combined": [
+      -0.0399993071377034,
+      0.7551385596794232
+    ],
+    "defender75": [
+      0.0,
+      1.1852267422738634
+    ],
+    "discovery": [
+      0.0,
+      0.6099811996564449
+    ],
+    "motifs_all": [
+      -0.02821725398082618,
+      1.6570396211257314
+    ]
+  },
+  "fixture_sha256": "24c4718a0937dbeaed3850fc05f86f47f6a69355e678ef2585a83babedfbd29a"
+}

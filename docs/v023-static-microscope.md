@@ -85,3 +85,46 @@ promotion-aware upper bound) passes all 64 tests, including all 13,021
 child deltas. Full static evaluator 1452.9→1570.6 ns/position in separate
 same-core runs, approximately 8% versus v0.22 (initial candidate 1885.5 ns).
 Optimized matched-clock gate is pending; no live changes.
+
+## Polgar-inspired motif audit and final independent replication
+
+The taxonomy of Susan Polgar and Paul Truong's *Chess Tactics for Champions*
+motivates distinct dependency checks: one guard obligated to two contested
+targets, a defender removable by capture, a guard also shielding a more
+valuable piece on a slider ray, and cross-square discovered double attack.
+These are approximate Force/Time projections, not proofs of combinations.
+Development screen across 598 already-examined positions: guard dependency
+rule 82.23→82.46%, four better and zero worse; general discovery
+82.23→82.30%, one better and zero worse. In one concrete position,
+Qe2 allows ...Ba2, uncovering a rook attack on e2 while attacking the rook
+on b1; Re1 yields 84.39% rather than 40.48% conditioned accuracy. The
+conservative skewer rule changed no choices and is not retained.
+
+A predeclared fourth cohort has 192 separate completed World Blitz/Rapid
+open/women games and 154 common meaningful roots. Results:
+v0.22 73.66%; reserves 84.74% (large errors 50→25);
+protected forks/traps 85.39%; protected king cage 84.74%;
+protected combined 85.00%; defender dependency 85.13%; cross-square
+discovery 84.94%; all motifs 85.39%. The tiny additional effects
+have wide intervals, so do not automatically stack all of them.
+
+Across the four game/FEN-disjoint independent cohorts, 486 comparable
+roots: v0.22 **73.41%→82.08%** with reserves, 95 better/17 worse/374
+unchanged, 158→96 large errors, paired bootstrap +6.73..+10.57 points.
+Across the two separate cohorts frozen for protected forks/traps,
+262 comparable roots: reserves **83.22%→84.20%**, gain +0.98 points,
+7 better/1 worse/254 unchanged, paired bootstrap +0.23..+1.93 points.
+This motif is worth an efficient follow-up; protected combined gains
++0.85, cage alone +0.52. Guard/discovery remain promising rare examples
+but insufficient transfer evidence for automatic inclusion. See
+microscope/pooled-holdout-summary.json and frozen fixtures for exact results.
+
+Optimized reserve candidate: verified exact tests; 72 paired actual-clock
+roots: median completed depth 9→8, but mean depth 9.07→9.04, 6 gained/8 lost,
+58 unchanged; searched accuracy 92.12→92.49% over 48 comparable positions,
+CPL24.67→23.65; no mate transitions. Aggregate node rate 614,223→565,964.
+The initial slower binary held median 8→8 in a separate run, so clock
+thresholds vary. Do not describe the optimized rerun as passing the median
+depth gate. The prototype is ready for further speed work before a new
+release; neither it nor the additional motifs is deployed, and the live
+v0.22 rating trial is unaffected.

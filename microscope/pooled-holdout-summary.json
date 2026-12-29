@@ -1,0 +1,107 @@
+{
+  "reserve_force": {
+    "n": 486,
+    "baseline_accuracy": 73.40504686582686,
+    "candidate_accuracy": 82.07721406883451,
+    "delta": 8.672167203007644,
+    "baseline_large": 158,
+    "candidate_large": 96,
+    "better": 95,
+    "worse": 17,
+    "same": 374,
+    "ci95": [
+      6.727113851208247,
+      10.56505998308703
+    ]
+  },
+  "forktrap_protected": {
+    "n": 262,
+    "baseline_accuracy": 83.22098083062734,
+    "candidate_accuracy": 84.20010763429163,
+    "delta": 0.9791268036642858,
+    "baseline_large": 50,
+    "candidate_large": 46,
+    "better": 7,
+    "worse": 1,
+    "same": 254,
+    "ci95": [
+      0.23101958527566097,
+      1.9336258215952447
+    ]
+  },
+  "cage": {
+    "n": 262,
+    "baseline_accuracy": 83.22098083062734,
+    "candidate_accuracy": 83.74420560465144,
+    "delta": 0.5232247740241016,
+    "baseline_large": 50,
+    "candidate_large": 48,
+    "better": 4,
+    "worse": 1,
+    "same": 257,
+    "ci95": [
+      0.015487853259012262,
+      1.2065083157782683
+    ]
+  },
+  "protected_combined": {
+    "n": 262,
+    "baseline_accuracy": 83.22098083062734,
+    "candidate_accuracy": 84.07398435741526,
+    "delta": 0.8530035267879145,
+    "baseline_large": 50,
+    "candidate_large": 47,
+    "better": 9,
+    "worse": 2,
+    "same": 251,
+    "ci95": [
+      0.23433231103736982,
+      1.594532744567304
+    ]
+  },
+  "defender75": {
+    "n": 154,
+    "baseline_accuracy": 84.7383587506067,
+    "candidate_accuracy": 85.13343433136465,
+    "delta": 0.3950755807579544,
+    "baseline_large": 25,
+    "candidate_large": 24,
+    "better": 1,
+    "worse": 0,
+    "same": 153,
+    "ci95": [
+      0.0,
+      1.1852267422738634
+    ]
+  },
+  "discovery": {
+    "n": 154,
+    "baseline_accuracy": 84.7383587506067,
+    "candidate_accuracy": 84.94168581715884,
+    "delta": 0.2033270665521483,
+    "baseline_large": 25,
+    "candidate_large": 24,
+    "better": 1,
+    "worse": 0,
+    "same": 153,
+    "ci95": [
+      0.0,
+      0.6099811996564449
+    ]
+  },
+  "motifs_all": {
+    "n": 154,
+    "baseline_accuracy": 84.7383587506067,
+    "candidate_accuracy": 85.39013809050749,
+    "delta": 0.6517793399007971,
+    "baseline_large": 25,
+    "candidate_large": 24,
+    "better": 4,
+    "worse": 1,
+    "same": 149,
+    "ci95": [
+      0.0,
+      1.6802603603575468
+    ]
+  }
+}
