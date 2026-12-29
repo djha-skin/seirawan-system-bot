@@ -81,3 +81,48 @@ published v0.21 on three ordinary roots, including two new book positions.
 unreachable historical positions would generally not help and is excluded.
 No separate curated general opening corpus was found locally beyond the
 existing CC0 standard repertoire, which is retained unchanged.
+
+## Paired accuracy audit (post-selection, December 29)
+
+Both binaries had OwnBook enabled; each of the 18 added keys was set by its
+complete legal move history before the first timed search. Exact v0.21 source
+24b5cbb4 and opening candidate 5d610e09 were compared at nominal 1+1 and 5+3
+starting clocks, one worker, Hash 16, no pondering/adaptive time, alternating
+binary order. Stockfish 18, one worker, Hash 16, no tablebases, searched
+500,000 nodes unrestricted and another independent 500,000 nodes conditional
+on every distinct played or preferred move. Best observed score used as
+common reference (max of unrestricted and independently conditioned scores).
+All 18 positions were non-mate, balanced (unrestricted mover reference
+−44 to +76cp). Per-move accuracy uses the project's Lichess Win% curve and
+per-move formula, not a full-game aggregate.
+
+| Clock | Old accuracy / CPL | New accuracy / CPL | Better / worse / equal | Old / new reply wall |
+|---|---:|---:|---:|---:|
+| 1+1 | 95.42% / 11.78 | 98.16% / 4.61 | 9 / 3 / 6 | 2.820s / 0.19ms |
+| 5+3 | 94.95% / 13.00 | 98.16% / 4.61 | 9 / 2 / 7 | 12.178s / 0.20ms |
+
+The new engine returned its book move in all 18 positions at both clocks;
+the original missed book in all 18 by construction. Largest new-move
+regression was ...Bg4 instead of ...e6 (30cp at 1+1, same move at 5+3).
+These are deliberately selected new book positions, not random games or
+blind test positions. Neither timing nor quality should be extrapolated
+directly to full games: these are cold nominal clocks on the laptop, not
+Pi bot clock traces.
+
+As a separate frequency check, the existing 226 internal holdout historical
+games (452 both-color trajectories) reached their first new reply in
+13 distinct games / 13 trajectories (2.88% of color trajectories). Those
+13 occurrences, weighted by first-hit frequency, had 94.54% → 98.75%
+accuracy and 14.00 → 3.08 CPL at both clocks; 9 improved, 4 same, none
+worse. Previous own moves had to match the original book throughout;
+the old version would begin real search at the first new reply. This
+is a limited historical frequency projection, not a live-frequency
+estimate. Later moves can differ and future book eligibility then changes;
+no whole-game accuracy or Elo improvement has been demonstrated.
+
+Reproducible audit and individual rows: `scripts/opening-book-accuracy.py`,
+`opening-book-accuracy.json`. Run with explicit old/new release binaries
+and development fixture, e.g. `--old /path/to/v0.21 --new
+target/release/seirawan-system --development /path/to/development.json
+--out opening-book-accuracy.json`. Kept prior repertoire and pilot source
+frozen; no changes to selected book after observing this audit.

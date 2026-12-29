@@ -1,0 +1,2131 @@
+{
+  "nodes": 500000,
+  "rows": [
+    {
+      "index": 1,
+      "prefix": [
+        "e2e4",
+        "g7g6"
+      ],
+      "fen": "rnbqkbnr/pppppp1p/6p1/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+      "label": "Seirawan games (Yasser 2, opponents 5; 7/7)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "g1f3",
+            "book_hit": false,
+            "wall_ms": 2819.58,
+            "uci": [
+              "info string clock budget 2839 ms; move 2; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 42 nodes 35 pv f1c4",
+              "info depth 2 score cp 14 nodes 192 pv f1c4 f8g7",
+              "info depth 3 score cp 26 nodes 1467 pv f1c4 f8g7 b1c3",
+              "info depth 4 score cp 6 nodes 10571 pv f1c4 e7e6 b1c3 f8c5",
+              "info depth 5 score cp 16 nodes 24359 pv f1c4 e7e6 g1f3 f8c5 e1g1",
+              "info depth 6 score cp 9 nodes 189433 pv d2d4 e7e6 e4e5 b7b6 g1f3 c8b7",
+              "info depth 7 score cp 15 nodes 478298 pv g1f3 e7e6 f1c4 b8c6 e1g1 f8d6 d2d4",
+              "info depth 8 score cp 17 nodes 1033930 pv g1f3 e7e6 d2d4 a7a6 c1g5 f8e7 g5e7 g8e7",
+              "info string tt hits 61653 cutoffs 22035 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 41891 cutoffs 34958 lmr tried 31883 double 684 researched 135 aspiration tried 6 low 0 high 0 null tried 625 cutoffs 287 futile skipped 0 reverse futile 0 candidates 5674584 children built 1692051 check fallbacks 22021 eval hits 208980 misses 1130338 quiet staged 3797904 unsorted 1921892",
+              "bestmove g1f3"
+            ],
+            "cpl": 16,
+            "win_loss": 1.4549043960921964,
+            "accuracy": 93.66733106316688
+          },
+          "new": {
+            "move": "d2d4",
+            "book_hit": true,
+            "wall_ms": 0.15,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 2, opponents 5; 7/7); clock decay deferred",
+              "bestmove d2d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09064491745719039,
+            "accuracy": 99.59353610563545
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "g1f3",
+            "book_hit": false,
+            "wall_ms": 12177.47,
+            "uci": [
+              "info string clock budget 12197 ms; move 2; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 42 nodes 35 pv f1c4",
+              "info depth 2 score cp 14 nodes 192 pv f1c4 f8g7",
+              "info depth 3 score cp 26 nodes 1467 pv f1c4 f8g7 b1c3",
+              "info depth 4 score cp 6 nodes 10571 pv f1c4 e7e6 b1c3 f8c5",
+              "info depth 5 score cp 16 nodes 24359 pv f1c4 e7e6 g1f3 f8c5 e1g1",
+              "info depth 6 score cp 9 nodes 189433 pv d2d4 e7e6 e4e5 b7b6 g1f3 c8b7",
+              "info depth 7 score cp 15 nodes 478298 pv g1f3 e7e6 f1c4 b8c6 e1g1 f8d6 d2d4",
+              "info depth 8 score cp 17 nodes 1033930 pv g1f3 e7e6 d2d4 a7a6 c1g5 f8e7 g5e7 g8e7",
+              "info depth 9 score cp 21 nodes 2710909 pv g1f3 e7e6 d2d4 g8f6 e4e5 f6e4 c1f4 b8c6 f1c4",
+              "info depth 10 score cp 20 nodes 8384431 pv g1f3 e7e6 d2d4 a7a6 e4e5 b8c6 f1c4 f8b4 c2c3 d7d5",
+              "info string tt hits 215494 cutoffs 69191 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 165244 cutoffs 141236 lmr tried 132168 double 3635 researched 626 aspiration tried 8 low 0 high 0 null tried 4012 cutoffs 2577 futile skipped 0 reverse futile 0 candidates 33020205 children built 9474501 check fallbacks 101983 eval hits 1427695 misses 6019789 quiet staged 21964358 unsorted 12457772",
+              "bestmove g1f3"
+            ],
+            "cpl": 16,
+            "win_loss": 1.4549043960921964,
+            "accuracy": 93.66733106316688
+          },
+          "new": {
+            "move": "d2d4",
+            "book_hit": true,
+            "wall_ms": 0.14,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 2, opponents 5; 7/7); clock decay deferred",
+              "bestmove d2d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09064491745719039,
+            "accuracy": 99.59353610563545
+          }
+        }
+      },
+      "reference": {
+        "move": "d2d4",
+        "cp": 68,
+        "nodes": 500280,
+        "depth": 20
+      },
+      "conditioned": {
+        "d2d4": {
+          "move": "d2d4",
+          "cp": 67,
+          "nodes": 500518,
+          "depth": 19
+        },
+        "g1f3": {
+          "move": "g1f3",
+          "cp": 52,
+          "nodes": 500300,
+          "depth": 18
+        }
+      },
+      "best_cp": 68
+    },
+    {
+      "index": 2,
+      "prefix": [
+        "g1f3",
+        "d7d5",
+        "g2g3"
+      ],
+      "fen": "rnbqkbnr/ppp1pppp/8/3p4/8/5NP1/PPPPPP1P/RNBQKB1R b KQkq - 0 2",
+      "label": "Seirawan games (Yasser 4, opponents 1; 5/8)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "c7c5",
+            "book_hit": true,
+            "wall_ms": 0.14,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 1; 5/8); clock decay deferred",
+              "bestmove c7c5"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18371433931795877,
+            "accuracy": 99.17796844514746
+          },
+          "old": {
+            "move": "g8f6",
+            "book_hit": false,
+            "wall_ms": 2819.92,
+            "uci": [
+              "info string clock budget 2839 ms; move 2; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 11 nodes 32 pv c8f5",
+              "info depth 2 score cp -5 nodes 172 pv c8f5 d2d3",
+              "info depth 3 score cp 7 nodes 1317 pv c8f5 b1c3 g8f6",
+              "info depth 4 score cp -6 nodes 7772 pv g8f6 b1c3 c8f5 d2d3",
+              "info depth 5 score cp 4 nodes 18398 pv g8f6 e2e3 c8f5 f3d4 f5g4",
+              "info depth 6 score cp -6 nodes 91299 pv g8f6 b1c3 b8c6 d2d3 c8g4 f1g2",
+              "info depth 7 score cp 0 nodes 249752 pv g8f6 e2e3 c8f5 f3d4 f5e4 f1b5 c7c6",
+              "info depth 8 score cp -4 nodes 656992 pv g8f6 e2e3 c8f5 f3h4 f5g4 f2f3 g4d7 f1d3",
+              "info string tt hits 83029 cutoffs 27979 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 58912 cutoffs 49466 lmr tried 41986 double 947 researched 252 aspiration tried 6 low 0 high 0 null tried 1189 cutoffs 648 futile skipped 0 reverse futile 0 candidates 7439564 children built 1966496 check fallbacks 37332 eval hits 225275 misses 1370601 quiet staged 5462847 unsorted 2987505",
+              "bestmove g8f6"
+            ],
+            "cpl": 4,
+            "win_loss": 0.36736398033342255,
+            "accuracy": 98.36287123752861
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "c7c5",
+            "book_hit": true,
+            "wall_ms": 0.13,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 1; 5/8); clock decay deferred",
+              "bestmove c7c5"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18371433931795877,
+            "accuracy": 99.17796844514746
+          },
+          "old": {
+            "move": "g8f6",
+            "book_hit": false,
+            "wall_ms": 12177.43,
+            "uci": [
+              "info string clock budget 12197 ms; move 2; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 11 nodes 32 pv c8f5",
+              "info depth 2 score cp -5 nodes 172 pv c8f5 d2d3",
+              "info depth 3 score cp 7 nodes 1317 pv c8f5 b1c3 g8f6",
+              "info depth 4 score cp -6 nodes 7772 pv g8f6 b1c3 c8f5 d2d3",
+              "info depth 5 score cp 4 nodes 18398 pv g8f6 e2e3 c8f5 f3d4 f5g4",
+              "info depth 6 score cp -6 nodes 91299 pv g8f6 b1c3 b8c6 d2d3 c8g4 f1g2",
+              "info depth 7 score cp 0 nodes 249752 pv g8f6 e2e3 c8f5 f3d4 f5e4 f1b5 c7c6",
+              "info depth 8 score cp -4 nodes 656992 pv g8f6 e2e3 c8f5 f3h4 f5g4 f2f3 g4d7 f1d3",
+              "info depth 9 score cp 4 nodes 2256525 pv g8f6 d2d3 b8c6 c1e3 e7e5 c2c3 c8f5 h2h4 b7b6",
+              "info depth 10 score cp 0 nodes 7004278 pv g8f6 d2d4 e7e6 c1f4 b8c6 e2e3 a7a6 f1d3 f8d6 f4d6",
+              "info string tt hits 231578 cutoffs 71382 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 180513 cutoffs 154688 lmr tried 140052 double 3636 researched 681 aspiration tried 8 low 0 high 0 null tried 4456 cutoffs 2829 futile skipped 0 reverse futile 0 candidates 34024609 children built 8645383 check fallbacks 180992 eval hits 1087803 misses 5854921 quiet staged 24795262 unsorted 14223065",
+              "bestmove g8f6"
+            ],
+            "cpl": 4,
+            "win_loss": 0.36736398033342255,
+            "accuracy": 98.36287123752861
+          }
+        }
+      },
+      "reference": {
+        "move": "g7g6",
+        "cp": -28,
+        "nodes": 500047,
+        "depth": 19
+      },
+      "conditioned": {
+        "c7c5": {
+          "move": "c7c5",
+          "cp": -26,
+          "nodes": 500221,
+          "depth": 20
+        },
+        "g7g6": {
+          "move": "g7g6",
+          "cp": -24,
+          "nodes": 500295,
+          "depth": 23
+        },
+        "g8f6": {
+          "move": "g8f6",
+          "cp": -28,
+          "nodes": 500041,
+          "depth": 21
+        }
+      },
+      "best_cp": -24
+    },
+    {
+      "index": 3,
+      "prefix": [
+        "e2e4",
+        "d7d6",
+        "d2d4",
+        "g7g6"
+      ],
+      "fen": "rnbqkbnr/ppp1pp1p/3p2p1/8/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+      "label": "Seirawan games (Yasser 0, opponents 8; 8/12)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "b1c3",
+            "book_hit": false,
+            "wall_ms": 2820.45,
+            "uci": [
+              "info string clock budget 2839 ms; move 3; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 27 nodes 59 pv f1c4",
+              "info depth 2 score cp 18 nodes 324 pv f1b5 c7c6",
+              "info depth 3 score cp 22 nodes 4151 pv c1g5 c8e6 d4d5",
+              "info depth 4 score cp 15 nodes 14875 pv c1g5 c8d7 f1c4 f8g7",
+              "info depth 5 score cp 13 nodes 56334 pv b1c3 c8d7 f1b5 g8f6 f2f3",
+              "info depth 6 score cp 15 nodes 195972 pv b1c3 f8g7 f1c4 b8c6 g1f3 c8g4",
+              "info depth 7 score cp 18 nodes 474633 pv b1c3 f8g7 f1c4 b8c6 g1f3 c6a5 c4d5",
+              "info depth 8 score cp 18 nodes 1132042 pv b1c3 f8g7 g1f3 c8e6 c1f4 c7c6 f3g5 d8c8",
+              "info string tt hits 61018 cutoffs 19607 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 45548 cutoffs 38813 lmr tried 31624 double 1042 researched 106 aspiration tried 6 low 0 high 0 null tried 604 cutoffs 358 futile skipped 0 reverse futile 0 candidates 6749380 children built 1867302 check fallbacks 17924 eval hits 235293 misses 1254508 quiet staged 4656262 unsorted 3050034",
+              "bestmove b1c3"
+            ],
+            "cpl": 6,
+            "win_loss": 0.542449682863527,
+            "accuracy": 97.59182893941154
+          },
+          "new": {
+            "move": "b1c3",
+            "book_hit": true,
+            "wall_ms": 0.15,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 8; 8/12); clock decay deferred",
+              "bestmove b1c3"
+            ],
+            "cpl": 6,
+            "win_loss": 0.542449682863527,
+            "accuracy": 97.59182893941154
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "b1c3",
+            "book_hit": false,
+            "wall_ms": 12177.62,
+            "uci": [
+              "info string clock budget 12197 ms; move 3; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 27 nodes 59 pv f1c4",
+              "info depth 2 score cp 18 nodes 324 pv f1b5 c7c6",
+              "info depth 3 score cp 22 nodes 4151 pv c1g5 c8e6 d4d5",
+              "info depth 4 score cp 15 nodes 14875 pv c1g5 c8d7 f1c4 f8g7",
+              "info depth 5 score cp 13 nodes 56334 pv b1c3 c8d7 f1b5 g8f6 f2f3",
+              "info depth 6 score cp 15 nodes 195972 pv b1c3 f8g7 f1c4 b8c6 g1f3 c8g4",
+              "info depth 7 score cp 18 nodes 474633 pv b1c3 f8g7 f1c4 b8c6 g1f3 c6a5 c4d5",
+              "info depth 8 score cp 18 nodes 1132042 pv b1c3 f8g7 g1f3 c8e6 c1f4 c7c6 f3g5 d8c8",
+              "info depth 9 score cp 20 nodes 3408633 pv b1c3 f8g7 g1f3 c8e6 f3g5 d8c8 g5e6 c8e6 c1f4",
+              "info string tt hits 213671 cutoffs 64498 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 163814 cutoffs 139894 lmr tried 122957 double 3559 researched 422 aspiration tried 7 low 0 high 0 null tried 3575 cutoffs 2308 futile skipped 0 reverse futile 0 candidates 27664658 children built 7757348 check fallbacks 99463 eval hits 1007167 misses 5228498 quiet staged 19254828 unsorted 12986837",
+              "bestmove b1c3"
+            ],
+            "cpl": 6,
+            "win_loss": 0.542449682863527,
+            "accuracy": 97.59182893941154
+          },
+          "new": {
+            "move": "b1c3",
+            "book_hit": true,
+            "wall_ms": 0.15,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 8; 8/12); clock decay deferred",
+              "bestmove b1c3"
+            ],
+            "cpl": 6,
+            "win_loss": 0.542449682863527,
+            "accuracy": 97.59182893941154
+          }
+        }
+      },
+      "reference": {
+        "move": "b1c3",
+        "cp": 76,
+        "nodes": 500162,
+        "depth": 21
+      },
+      "conditioned": {
+        "b1c3": {
+          "move": "b1c3",
+          "cp": 70,
+          "nodes": 500335,
+          "depth": 19
+        }
+      },
+      "best_cp": 76
+    },
+    {
+      "index": 4,
+      "prefix": [
+        "e2e4",
+        "c7c5",
+        "g1f3",
+        "e7e6"
+      ],
+      "fen": "rnbqkbnr/pp1p1ppp/4p3/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+      "label": "Seirawan games (Yasser 1, opponents 5; 6/10)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "d2d4",
+            "book_hit": true,
+            "wall_ms": 0.23,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 1, opponents 5; 6/10); clock decay deferred",
+              "bestmove d2d4"
+            ],
+            "cpl": 4,
+            "win_loss": 0.36497929119148864,
+            "accuracy": 98.37341355652082
+          },
+          "old": {
+            "move": "b1c3",
+            "book_hit": false,
+            "wall_ms": 2819.56,
+            "uci": [
+              "info string clock budget 2839 ms; move 3; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 35 nodes 36 pv f1b5",
+              "info depth 2 score cp 16 nodes 280 pv f3e5 b8c6",
+              "info depth 3 score cp 26 nodes 3477 pv f1c4 b8c6 e1g1",
+              "info depth 4 score cp 23 nodes 14528 pv d2d3 b8c6 c1f4 g8f6",
+              "info depth 5 score cp 30 nodes 28261 pv d2d3 f7f6 c1f4 g7g5 f4g3",
+              "info depth 6 score cp 27 nodes 93640 pv d2d3 f7f6 b1a3 f8d6 a3c4 d6c7",
+              "info depth 7 score cp 26 nodes 377497 pv b1c3 b8c6 f1b5 g8e7 e1g1 a7a6 b5c4",
+              "info depth 8 score cp 18 nodes 971185 pv b1c3 b8c6 f1b5 g8e7 e1g1 a7a6 b5c4 e7g6",
+              "info string tt hits 65361 cutoffs 23269 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 45141 cutoffs 37763 lmr tried 35776 double 764 researched 189 aspiration tried 6 low 0 high 0 null tried 899 cutoffs 536 futile skipped 0 reverse futile 0 candidates 6468549 children built 1645151 check fallbacks 27365 eval hits 184114 misses 1126985 quiet staged 4843532 unsorted 2717726",
+              "bestmove b1c3"
+            ],
+            "cpl": 17,
+            "win_loss": 1.5543031208252742,
+            "accuracy": 93.2491554425125
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "d2d4",
+            "book_hit": true,
+            "wall_ms": 0.19,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 1, opponents 5; 6/10); clock decay deferred",
+              "bestmove d2d4"
+            ],
+            "cpl": 4,
+            "win_loss": 0.36497929119148864,
+            "accuracy": 98.37341355652082
+          },
+          "old": {
+            "move": "b1c3",
+            "book_hit": false,
+            "wall_ms": 12177.57,
+            "uci": [
+              "info string clock budget 12197 ms; move 3; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 35 nodes 36 pv f1b5",
+              "info depth 2 score cp 16 nodes 280 pv f3e5 b8c6",
+              "info depth 3 score cp 26 nodes 3477 pv f1c4 b8c6 e1g1",
+              "info depth 4 score cp 23 nodes 14528 pv d2d3 b8c6 c1f4 g8f6",
+              "info depth 5 score cp 30 nodes 28261 pv d2d3 f7f6 c1f4 g7g5 f4g3",
+              "info depth 6 score cp 27 nodes 93640 pv d2d3 f7f6 b1a3 f8d6 a3c4 d6c7",
+              "info depth 7 score cp 26 nodes 377497 pv b1c3 b8c6 f1b5 g8e7 e1g1 a7a6 b5c4",
+              "info depth 8 score cp 18 nodes 971185 pv b1c3 b8c6 f1b5 g8e7 e1g1 a7a6 b5c4 e7g6",
+              "info depth 9 score cp 26 nodes 2446263 pv b1c3 b8c6 f1b5 c6d4 e1g1 a7a6 b5c4 f8d6 f3d4",
+              "info string tt hits 199310 cutoffs 62058 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 147252 cutoffs 125431 lmr tried 130006 double 3288 researched 650 aspiration tried 7 low 0 high 0 null tried 4168 cutoffs 2835 futile skipped 0 reverse futile 0 candidates 28085413 children built 7362524 check fallbacks 129387 eval hits 922197 misses 4983976 quiet staged 20441898 unsorted 12192030",
+              "bestmove b1c3"
+            ],
+            "cpl": 17,
+            "win_loss": 1.5543031208252742,
+            "accuracy": 93.2491554425125
+          }
+        }
+      },
+      "reference": {
+        "move": "d2d4",
+        "cp": 53,
+        "nodes": 500116,
+        "depth": 19
+      },
+      "conditioned": {
+        "b1c3": {
+          "move": "b1c3",
+          "cp": 36,
+          "nodes": 500233,
+          "depth": 20
+        },
+        "d2d4": {
+          "move": "d2d4",
+          "cp": 49,
+          "nodes": 500349,
+          "depth": 19
+        }
+      },
+      "best_cp": 53
+    },
+    {
+      "index": 5,
+      "prefix": [
+        "g1f3",
+        "d7d5",
+        "g2g3",
+        "c7c5",
+        "f1g2"
+      ],
+      "fen": "rnbqkbnr/pp2pppp/8/2pp4/8/5NP1/PPPPPPBP/RNBQK2R b KQkq - 1 3",
+      "label": "Seirawan games (Yasser 4, opponents 0; 4/5)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "g8f6",
+            "book_hit": false,
+            "wall_ms": 2820.19,
+            "uci": [
+              "info string clock budget 2839 ms; move 3; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 7 nodes 33 pv c8f5",
+              "info depth 2 score cp -8 nodes 204 pv c8f5 b1c3",
+              "info depth 3 score cp 3 nodes 1446 pv c8f5 b1c3 g8f6",
+              "info depth 4 score cp -17 nodes 10641 pv c8f5 d2d3 g8f6 c1f4",
+              "info depth 5 score cp -7 nodes 33019 pv b8c6 d2d3 c8f5 c1f4 g8f6",
+              "info depth 6 score cp -18 nodes 105327 pv b8c6 d2d3 c8f5 c1f4 g8f6 b1c3",
+              "info depth 7 score cp -4 nodes 408825 pv e7e6 c2c4 b8c6 c4d5 e6d5 b1c3 c8f5",
+              "info depth 8 score cp -9 nodes 1168143 pv g8f6 d2d3 b8c6 c1f4 e7e6 c2c4 f8d6 c4d5",
+              "info string tt hits 74679 cutoffs 24268 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 53737 cutoffs 45909 lmr tried 30680 double 713 researched 132 aspiration tried 6 low 0 high 0 null tried 723 cutoffs 410 futile skipped 0 reverse futile 0 candidates 5995201 children built 1670652 check fallbacks 78620 eval hits 223411 misses 1107154 quiet staged 4243810 unsorted 2411859",
+              "bestmove g8f6"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "new": {
+            "move": "b8c6",
+            "book_hit": true,
+            "wall_ms": 0.16,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 0; 4/5); clock decay deferred",
+              "bestmove b8c6"
+            ],
+            "cpl": 10,
+            "win_loss": 0.9171050060543493,
+            "accuracy": 95.96153612302285
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "g8f6",
+            "book_hit": false,
+            "wall_ms": 12177.62,
+            "uci": [
+              "info string clock budget 12197 ms; move 3; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 7 nodes 33 pv c8f5",
+              "info depth 2 score cp -8 nodes 204 pv c8f5 b1c3",
+              "info depth 3 score cp 3 nodes 1446 pv c8f5 b1c3 g8f6",
+              "info depth 4 score cp -17 nodes 10641 pv c8f5 d2d3 g8f6 c1f4",
+              "info depth 5 score cp -7 nodes 33019 pv b8c6 d2d3 c8f5 c1f4 g8f6",
+              "info depth 6 score cp -18 nodes 105327 pv b8c6 d2d3 c8f5 c1f4 g8f6 b1c3",
+              "info depth 7 score cp -4 nodes 408825 pv e7e6 c2c4 b8c6 c4d5 e6d5 b1c3 c8f5",
+              "info depth 8 score cp -9 nodes 1168143 pv g8f6 d2d3 b8c6 c1f4 e7e6 c2c4 f8d6 c4d5",
+              "info depth 9 score cp -1 nodes 2619724 pv g8f6 d2d3 e7e6 c1g5 f8d6 c2c4 e8g8 b1c3 b8c6",
+              "info string tt hits 252366 cutoffs 74239 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 187399 cutoffs 162845 lmr tried 123681 double 3855 researched 393 aspiration tried 7 low 0 high 0 null tried 4407 cutoffs 2891 futile skipped 0 reverse futile 0 candidates 26750508 children built 7370722 check fallbacks 334788 eval hits 964152 misses 4896886 quiet staged 19010273 unsorted 11720541",
+              "bestmove g8f6"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "new": {
+            "move": "b8c6",
+            "book_hit": true,
+            "wall_ms": 0.19,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 0; 4/5); clock decay deferred",
+              "bestmove b8c6"
+            ],
+            "cpl": 10,
+            "win_loss": 0.9171050060543493,
+            "accuracy": 95.96153612302285
+          }
+        }
+      },
+      "reference": {
+        "move": "g8f6",
+        "cp": -32,
+        "nodes": 500346,
+        "depth": 20
+      },
+      "conditioned": {
+        "b8c6": {
+          "move": "b8c6",
+          "cp": -38,
+          "nodes": 500466,
+          "depth": 20
+        },
+        "g8f6": {
+          "move": "g8f6",
+          "cp": -28,
+          "nodes": 500293,
+          "depth": 19
+        }
+      },
+      "best_cp": -28
+    },
+    {
+      "index": 6,
+      "prefix": [
+        "e2e4",
+        "e7e6",
+        "d2d4",
+        "d7d5",
+        "b1c3",
+        "f8b4"
+      ],
+      "fen": "rnbqk1nr/ppp2ppp/4p3/3p4/1b1PP3/2N5/PPP2PPP/R1BQKBNR w KQkq - 2 4",
+      "label": "Seirawan games (Yasser 0, opponents 15; 15/17)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "e4e5",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 15; 15/17); clock decay deferred",
+              "bestmove e4e5"
+            ],
+            "cpl": 6,
+            "win_loss": 0.5434890557304044,
+            "accuracy": 97.58726927737912
+          },
+          "old": {
+            "move": "e4d5",
+            "book_hit": false,
+            "wall_ms": 2819.55,
+            "uci": [
+              "info string clock budget 2839 ms; move 4; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 0 nodes 174 pv f1b5",
+              "info depth 2 score cp 0 nodes 516 pv f1b5 b8d7",
+              "info depth 3 score cp -25 nodes 3644 pv f1d3 b4c3 b2c3",
+              "info depth 4 score cp -25 nodes 6044 pv f1d3 b4c3 b2c3 c8d7",
+              "info depth 5 score cp -3 nodes 42118 pv e4d5 b4c3 b2c3 e6d5 c1f4",
+              "info depth 6 score cp -20 nodes 130892 pv d1g4 e8f8 c1g5 b4c3 b2c3 d8e8",
+              "info depth 7 score cp -2 nodes 346720 pv e4d5 b4c3 b2c3 e6d5 f1d3 c8d7 c1a3",
+              "info depth 8 score cp -18 nodes 653765 pv e4d5 b4c3 b2c3 e6d5 c1f4 d8e7 f1e2 c8f5",
+              "info depth 9 score cp -4 nodes 1594247 pv e4d5 b4c3 b2c3 e6d5 f1d3 g8e7 g1f3 c8f5 e1g1",
+              "info string tt hits 44178 cutoffs 12576 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 39127 cutoffs 31523 lmr tried 19480 double 533 researched 74 aspiration tried 7 low 0 high 0 null tried 1447 cutoffs 822 futile skipped 0 reverse futile 0 candidates 5959000 children built 1757947 check fallbacks 17971 eval hits 268795 misses 1108099 quiet staged 3770489 unsorted 2842267",
+              "bestmove e4d5"
+            ],
+            "cpl": 37,
+            "win_loss": 3.371828312922908,
+            "accuracy": 85.91335376513933
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "e4e5",
+            "book_hit": true,
+            "wall_ms": 0.25,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 15; 15/17); clock decay deferred",
+              "bestmove e4e5"
+            ],
+            "cpl": 6,
+            "win_loss": 0.5434890557304044,
+            "accuracy": 97.58726927737912
+          },
+          "old": {
+            "move": "e4d5",
+            "book_hit": false,
+            "wall_ms": 12177.65,
+            "uci": [
+              "info string clock budget 12197 ms; move 4; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 0 nodes 174 pv f1b5",
+              "info depth 2 score cp 0 nodes 516 pv f1b5 b8d7",
+              "info depth 3 score cp -25 nodes 3644 pv f1d3 b4c3 b2c3",
+              "info depth 4 score cp -25 nodes 6044 pv f1d3 b4c3 b2c3 c8d7",
+              "info depth 5 score cp -3 nodes 42118 pv e4d5 b4c3 b2c3 e6d5 c1f4",
+              "info depth 6 score cp -20 nodes 130892 pv d1g4 e8f8 c1g5 b4c3 b2c3 d8e8",
+              "info depth 7 score cp -2 nodes 346720 pv e4d5 b4c3 b2c3 e6d5 f1d3 c8d7 c1a3",
+              "info depth 8 score cp -18 nodes 653765 pv e4d5 b4c3 b2c3 e6d5 c1f4 d8e7 f1e2 c8f5",
+              "info depth 9 score cp -4 nodes 1594247 pv e4d5 b4c3 b2c3 e6d5 f1d3 g8e7 g1f3 c8f5 e1g1",
+              "info depth 10 score cp -15 nodes 5761905 pv e4d5 b4c3 b2c3 e6d5 f1d3 g8e7 c1f4 e8g8 d1h5 g7g6",
+              "info string tt hits 144690 cutoffs 42130 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 132589 cutoffs 112281 lmr tried 87416 double 2698 researched 370 aspiration tried 8 low 0 high 0 null tried 5560 cutoffs 3338 futile skipped 0 reverse futile 0 candidates 28258894 children built 7623830 check fallbacks 128201 eval hits 1075656 misses 4837998 quiet staged 18711497 unsorted 14933831",
+              "bestmove e4d5"
+            ],
+            "cpl": 37,
+            "win_loss": 3.371828312922908,
+            "accuracy": 85.91335376513933
+          }
+        }
+      },
+      "reference": {
+        "move": "e4e5",
+        "cp": 72,
+        "nodes": 500385,
+        "depth": 19
+      },
+      "conditioned": {
+        "e4d5": {
+          "move": "e4d5",
+          "cp": 35,
+          "nodes": 500013,
+          "depth": 18
+        },
+        "e4e5": {
+          "move": "e4e5",
+          "cp": 66,
+          "nodes": 500292,
+          "depth": 18
+        }
+      },
+      "best_cp": 72
+    },
+    {
+      "index": 7,
+      "prefix": [
+        "e2e4",
+        "c7c5",
+        "g1f3",
+        "e7e6",
+        "d2d4",
+        "c5d4"
+      ],
+      "fen": "rnbqkbnr/pp1p1ppp/4p3/8/3pP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4",
+      "label": "Seirawan games (Yasser 1, opponents 5; 6/6)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "f3d4",
+            "book_hit": false,
+            "wall_ms": 2819.6,
+            "uci": [
+              "info string clock budget 2839 ms; move 4; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 11 nodes 37 pv f3d4",
+              "info depth 2 score cp -13 nodes 458 pv f3d4 f8d6",
+              "info depth 3 score cp 0 nodes 1772 pv f3d4 f8d6 c1d2",
+              "info depth 4 score cp -11 nodes 11545 pv f3d4 g8f6 b1c3 f8d6",
+              "info depth 5 score cp -6 nodes 36860 pv f3d4 g8f6 c1g5 f8d6 f1c4",
+              "info depth 6 score cp -9 nodes 100170 pv f3d4 g8f6 c1g5 f8b4 c2c3 b4d6",
+              "info depth 7 score cp -9 nodes 267553 pv f3d4 g8f6 f1d3 f8c5 d4b3 c5b4 c2c3",
+              "info depth 8 score cp -13 nodes 851390 pv f3d4 g8f6 f1d3 f8c5 c2c3 b8c6 c1e3 c6d4",
+              "info string tt hits 36827 cutoffs 12070 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 31337 cutoffs 25314 lmr tried 19186 double 490 researched 77 aspiration tried 6 low 0 high 0 null tried 802 cutoffs 382 futile skipped 0 reverse futile 0 candidates 5607764 children built 1661376 check fallbacks 30899 eval hits 181904 misses 1113023 quiet staged 3392842 unsorted 2403835",
+              "bestmove f3d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09126085043728693,
+            "accuracy": 99.59078034178397
+          },
+          "new": {
+            "move": "f3d4",
+            "book_hit": true,
+            "wall_ms": 0.16,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 1, opponents 5; 6/6); clock decay deferred",
+              "bestmove f3d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09126085043728693,
+            "accuracy": 99.59078034178397
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "f3d4",
+            "book_hit": false,
+            "wall_ms": 12178.27,
+            "uci": [
+              "info string clock budget 12197 ms; move 4; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 11 nodes 37 pv f3d4",
+              "info depth 2 score cp -13 nodes 458 pv f3d4 f8d6",
+              "info depth 3 score cp 0 nodes 1772 pv f3d4 f8d6 c1d2",
+              "info depth 4 score cp -11 nodes 11545 pv f3d4 g8f6 b1c3 f8d6",
+              "info depth 5 score cp -6 nodes 36860 pv f3d4 g8f6 c1g5 f8d6 f1c4",
+              "info depth 6 score cp -9 nodes 100170 pv f3d4 g8f6 c1g5 f8b4 c2c3 b4d6",
+              "info depth 7 score cp -9 nodes 267553 pv f3d4 g8f6 f1d3 f8c5 d4b3 c5b4 c2c3",
+              "info depth 8 score cp -13 nodes 851390 pv f3d4 g8f6 f1d3 f8c5 c2c3 b8c6 c1e3 c6d4",
+              "info depth 9 score cp -2 nodes 2616506 pv f3d4 g8f6 f1d3 d8b6 d4b3 b8c6 e1g1 f8d6 c1e3",
+              "info string tt hits 113484 cutoffs 36402 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 97746 cutoffs 81179 lmr tried 74950 double 2182 researched 343 aspiration tried 7 low 0 high 0 null tried 3104 cutoffs 1865 futile skipped 0 reverse futile 0 candidates 25662576 children built 7249874 check fallbacks 122989 eval hits 820188 misses 4821290 quiet staged 16000629 unsorted 11678475",
+              "bestmove f3d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09126085043728693,
+            "accuracy": 99.59078034178397
+          },
+          "new": {
+            "move": "f3d4",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 1, opponents 5; 6/6); clock decay deferred",
+              "bestmove f3d4"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09126085043728693,
+            "accuracy": 99.59078034178397
+          }
+        }
+      },
+      "reference": {
+        "move": "f3d4",
+        "cp": 51,
+        "nodes": 500297,
+        "depth": 18
+      },
+      "conditioned": {
+        "f3d4": {
+          "move": "f3d4",
+          "cp": 50,
+          "nodes": 500481,
+          "depth": 19
+        }
+      },
+      "best_cp": 51
+    },
+    {
+      "index": 8,
+      "prefix": [
+        "e2e4",
+        "e7e6",
+        "d2d4",
+        "d7d5",
+        "b1c3",
+        "d5e4"
+      ],
+      "fen": "rnbqkbnr/ppp2ppp/4p3/8/3Pp3/2N5/PPP2PPP/R1BQKBNR w KQkq - 0 4",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/4)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "c3e4",
+            "book_hit": true,
+            "wall_ms": 0.24,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove c3e4"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "old": {
+            "move": "c3e4",
+            "book_hit": false,
+            "wall_ms": 2819.6,
+            "uci": [
+              "info string clock budget 2839 ms; move 4; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 23 nodes 81 pv c3e4",
+              "info depth 2 score cp 9 nodes 476 pv c3e4 f8d6",
+              "info depth 3 score cp 20 nodes 2569 pv c3e4 f8b4 c2c3",
+              "info depth 4 score cp 21 nodes 15340 pv c3e4 f8b4 c2c3 b4d6",
+              "info depth 5 score cp 25 nodes 37182 pv c3e4 b8c6 f1b5 f8b4 c2c3",
+              "info depth 6 score cp 26 nodes 110489 pv c3e4 d8d5 f1d3 b8c6 c2c3 f8d6",
+              "info depth 7 score cp 23 nodes 363653 pv c3e4 d8d5 f2f3 b8c6 c2c3 f8d6 c1g5",
+              "info depth 8 score cp 18 nodes 804004 pv c3e4 d8d5 f2f3 b8c6 c2c3 f8d6 c1g5 c8d7",
+              "info string tt hits 33543 cutoffs 10766 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 32524 cutoffs 25849 lmr tried 17651 double 1126 researched 31 aspiration tried 6 low 0 high 0 null tried 1287 cutoffs 936 futile skipped 0 reverse futile 0 candidates 6067027 children built 1672932 check fallbacks 8418 eval hits 204183 misses 1110801 quiet staged 3894897 unsorted 2894562",
+              "bestmove c3e4"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "c3e4",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove c3e4"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "old": {
+            "move": "c3e4",
+            "book_hit": false,
+            "wall_ms": 12178.42,
+            "uci": [
+              "info string clock budget 12197 ms; move 4; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 23 nodes 81 pv c3e4",
+              "info depth 2 score cp 9 nodes 476 pv c3e4 f8d6",
+              "info depth 3 score cp 20 nodes 2569 pv c3e4 f8b4 c2c3",
+              "info depth 4 score cp 21 nodes 15340 pv c3e4 f8b4 c2c3 b4d6",
+              "info depth 5 score cp 25 nodes 37182 pv c3e4 b8c6 f1b5 f8b4 c2c3",
+              "info depth 6 score cp 26 nodes 110489 pv c3e4 d8d5 f1d3 b8c6 c2c3 f8d6",
+              "info depth 7 score cp 23 nodes 363653 pv c3e4 d8d5 f2f3 b8c6 c2c3 f8d6 c1g5",
+              "info depth 8 score cp 18 nodes 804004 pv c3e4 d8d5 f2f3 b8c6 c2c3 f8d6 c1g5 c8d7",
+              "info depth 9 score cp 14 nodes 2422973 pv c3e4 d8d5 f2f3 b8c6 c2c3 e6e5 d4e5 d5d1 e1d1",
+              "info string tt hits 69687 cutoffs 20997 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 80141 cutoffs 65160 lmr tried 40276 double 2841 researched 77 aspiration tried 7 low 0 high 0 null tried 3291 cutoffs 2442 futile skipped 0 reverse futile 0 candidates 29318300 children built 7312933 check fallbacks 33080 eval hits 972709 misses 4675206 quiet staged 19586996 unsorted 15086083",
+              "bestmove c3e4"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        }
+      },
+      "reference": {
+        "move": "c3e4",
+        "cp": 55,
+        "nodes": 500201,
+        "depth": 20
+      },
+      "conditioned": {
+        "c3e4": {
+          "move": "c3e4",
+          "cp": 61,
+          "nodes": 500010,
+          "depth": 20
+        }
+      },
+      "best_cp": 61
+    },
+    {
+      "index": 9,
+      "prefix": [
+        "g1f3",
+        "d7d5",
+        "g2g3",
+        "c7c5",
+        "f1g2",
+        "b8c6",
+        "d2d4"
+      ],
+      "fen": "r1bqkbnr/pp2pppp/2n5/2pp4/3P4/5NP1/PPP1PPBP/RNBQK2R b KQkq - 0 4",
+      "label": "Seirawan games (Yasser 4, opponents 0; 4/4)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "e7e6",
+            "book_hit": false,
+            "wall_ms": 2819.7,
+            "uci": [
+              "info string clock budget 2839 ms; move 4; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp -4 nodes 267 pv e7e6",
+              "info depth 2 score cp -10 nodes 703 pv c5d4 f3d4",
+              "info depth 3 score cp 5 nodes 2701 pv c5d4 f3d4 c8g4",
+              "info depth 4 score cp -3 nodes 13434 pv c5d4 f3d4 e7e5 d4c6",
+              "info depth 5 score cp 6 nodes 27487 pv c5d4 f3d4 c6d4 d1d4 g8f6",
+              "info depth 6 score cp 3 nodes 257948 pv e7e6 c1e3 c5d4 e3d4 g8f6 b1c3",
+              "info depth 7 score cp 3 nodes 528758 pv e7e6 c1e3 c5c4 e1g1 g8f6 b1c3 f8d6",
+              "info depth 8 score cp 2 nodes 1236654 pv e7e6 c1e3 d8b6 b2b3 g8f6 b1c3 f8d6 d4c5",
+              "info string tt hits 48020 cutoffs 14152 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 36284 cutoffs 31161 lmr tried 21385 double 590 researched 71 aspiration tried 6 low 0 high 0 null tried 601 cutoffs 422 futile skipped 0 reverse futile 0 candidates 5692671 children built 1667508 check fallbacks 66053 eval hits 207553 misses 1136332 quiet staged 3652825 unsorted 2640503",
+              "bestmove e7e6"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4578313553918463,
+            "accuracy": 97.96373719533533
+          },
+          "new": {
+            "move": "g8f6",
+            "book_hit": true,
+            "wall_ms": 0.16,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 0; 4/4); clock decay deferred",
+              "bestmove g8f6"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "e7e6",
+            "book_hit": false,
+            "wall_ms": 12177.61,
+            "uci": [
+              "info string clock budget 12197 ms; move 4; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp -4 nodes 267 pv e7e6",
+              "info depth 2 score cp -10 nodes 703 pv c5d4 f3d4",
+              "info depth 3 score cp 5 nodes 2701 pv c5d4 f3d4 c8g4",
+              "info depth 4 score cp -3 nodes 13434 pv c5d4 f3d4 e7e5 d4c6",
+              "info depth 5 score cp 6 nodes 27487 pv c5d4 f3d4 c6d4 d1d4 g8f6",
+              "info depth 6 score cp 3 nodes 257948 pv e7e6 c1e3 c5d4 e3d4 g8f6 b1c3",
+              "info depth 7 score cp 3 nodes 528758 pv e7e6 c1e3 c5c4 e1g1 g8f6 b1c3 f8d6",
+              "info depth 8 score cp 2 nodes 1236654 pv e7e6 c1e3 d8b6 b2b3 g8f6 b1c3 f8d6 d4c5",
+              "info depth 9 score cp 3 nodes 4188904 pv e7e6 b1c3 g8f6 c1f4 f8d6 f4d6 d8d6 c3b5 d6f8",
+              "info string tt hits 159770 cutoffs 46347 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 121928 cutoffs 106402 lmr tried 92288 double 3105 researched 332 aspiration tried 7 low 0 high 0 null tried 3337 cutoffs 2376 futile skipped 0 reverse futile 0 candidates 25200673 children built 7160534 check fallbacks 258234 eval hits 928396 misses 4875808 quiet staged 16445036 unsorted 12564278",
+              "bestmove e7e6"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4578313553918463,
+            "accuracy": 97.96373719533533
+          },
+          "new": {
+            "move": "g8f6",
+            "book_hit": true,
+            "wall_ms": 0.22,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 4, opponents 0; 4/4); clock decay deferred",
+              "bestmove g8f6"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        }
+      },
+      "reference": {
+        "move": "g8f6",
+        "cp": -44,
+        "nodes": 500060,
+        "depth": 18
+      },
+      "conditioned": {
+        "e7e6": {
+          "move": "e7e6",
+          "cp": -42,
+          "nodes": 500570,
+          "depth": 20
+        },
+        "g8f6": {
+          "move": "g8f6",
+          "cp": -37,
+          "nodes": 500409,
+          "depth": 19
+        }
+      },
+      "best_cp": -37
+    },
+    {
+      "index": 10,
+      "prefix": [
+        "e2e4",
+        "c7c6",
+        "d2d4",
+        "d7d5",
+        "b1d2",
+        "d5e4",
+        "d2e4",
+        "b8d7"
+      ],
+      "fen": "r1bqkbnr/pp1npppp/2p5/8/3PN3/8/PPP2PPP/R1BQKBNR w KQkq - 1 5",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/6)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "e4g5",
+            "book_hit": true,
+            "wall_ms": 0.22,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/6); clock decay deferred",
+              "bestmove e4g5"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18320566144161887,
+            "accuracy": 99.18023518748147
+          },
+          "old": {
+            "move": "c1g5",
+            "book_hit": false,
+            "wall_ms": 2819.58,
+            "uci": [
+              "info string clock budget 2839 ms; move 5; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 63 nodes 57 pv c1f4",
+              "info depth 2 score cp 43 nodes 677 pv c1f4 d7f6",
+              "info depth 3 score cp 39 nodes 3295 pv c1f4 d7f6 e4c5",
+              "info depth 4 score cp 32 nodes 23398 pv c1f4 d7b6 f1e2 c8e6",
+              "info depth 5 score cp 36 nodes 84363 pv g1f3 d7b6 c1f4 c8f5 f1d3",
+              "info depth 6 score cp 18 nodes 292577 pv f1d3 d7f6 c2c3 f6e4 d3e4 c8e6",
+              "info depth 7 score cp 22 nodes 787142 pv c1g5 d7b6 f1e2 h7h6 g5f4 c8f5 e4c5",
+              "info string tt hits 67782 cutoffs 21988 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 49040 cutoffs 42337 lmr tried 36274 double 804 researched 112 aspiration tried 5 low 0 high 0 null tried 431 cutoffs 234 futile skipped 0 reverse futile 0 candidates 5718542 children built 1662276 check fallbacks 5446 eval hits 183044 misses 1145521 quiet staged 3917472 unsorted 2668539",
+              "bestmove c1g5"
+            ],
+            "cpl": 35,
+            "win_loss": 3.2156701030086197,
+            "accuracy": 86.52108553570586
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "e4g5",
+            "book_hit": true,
+            "wall_ms": 0.21,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/6); clock decay deferred",
+              "bestmove e4g5"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18320566144161887,
+            "accuracy": 99.18023518748147
+          },
+          "old": {
+            "move": "f1e2",
+            "book_hit": false,
+            "wall_ms": 12178.31,
+            "uci": [
+              "info string clock budget 12197 ms; move 5; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 63 nodes 57 pv c1f4",
+              "info depth 2 score cp 43 nodes 677 pv c1f4 d7f6",
+              "info depth 3 score cp 39 nodes 3295 pv c1f4 d7f6 e4c5",
+              "info depth 4 score cp 32 nodes 23398 pv c1f4 d7b6 f1e2 c8e6",
+              "info depth 5 score cp 36 nodes 84363 pv g1f3 d7b6 c1f4 c8f5 f1d3",
+              "info depth 6 score cp 18 nodes 292577 pv f1d3 d7f6 c2c3 f6e4 d3e4 c8e6",
+              "info depth 7 score cp 22 nodes 787142 pv c1g5 d7b6 f1e2 h7h6 g5f4 c8f5 e4c5",
+              "info depth 8 score cp 12 nodes 1848179 pv c1g5 g8f6 e4f6 d7f6 g5f6 e7f6 f1c4 c8f5",
+              "info depth 9 score cp 20 nodes 4414315 pv f1e2 g8f6 e4f6 d7f6 g1f3 c8e6 e1g1 d8a5 c1d2",
+              "info string tt hits 215685 cutoffs 59282 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 167612 cutoffs 142286 lmr tried 133923 double 4900 researched 415 aspiration tried 7 low 0 high 0 null tried 4343 cutoffs 3005 futile skipped 0 reverse futile 0 candidates 27026435 children built 7108526 check fallbacks 52749 eval hits 774884 misses 4823084 quiet staged 19227232 unsorted 13476320",
+              "bestmove f1e2"
+            ],
+            "cpl": 14,
+            "win_loss": 1.284195090305154,
+            "accuracy": 94.38975065520451
+          }
+        }
+      },
+      "reference": {
+        "move": "g1f3",
+        "cp": 39,
+        "nodes": 500364,
+        "depth": 19
+      },
+      "conditioned": {
+        "c1g5": {
+          "move": "c1g5",
+          "cp": 4,
+          "nodes": 500224,
+          "depth": 18
+        },
+        "e4g5": {
+          "move": "e4g5",
+          "cp": 37,
+          "nodes": 500350,
+          "depth": 18
+        },
+        "f1e2": {
+          "move": "f1e2",
+          "cp": 25,
+          "nodes": 500305,
+          "depth": 20
+        },
+        "g1f3": {
+          "move": "g1f3",
+          "cp": 38,
+          "nodes": 500466,
+          "depth": 19
+        }
+      },
+      "best_cp": 39
+    },
+    {
+      "index": 11,
+      "prefix": [
+        "e2e4",
+        "e7e6",
+        "d2d4",
+        "d7d5",
+        "b1c3",
+        "d5e4",
+        "c3e4",
+        "b8d7"
+      ],
+      "fen": "r1bqkbnr/pppn1ppp/4p3/8/3PN3/8/PPP2PPP/R1BQKBNR w KQkq - 1 5",
+      "label": "Seirawan games (Yasser 0, opponents 3; 3/3)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "c1g5",
+            "book_hit": false,
+            "wall_ms": 2819.67,
+            "uci": [
+              "info string clock budget 2839 ms; move 5; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 51 nodes 63 pv c1g5",
+              "info depth 2 score cp 30 nodes 597 pv c1f4 f8e7",
+              "info depth 3 score cp 37 nodes 2053 pv c1f4 f8b4 c2c3",
+              "info depth 4 score cp 38 nodes 10755 pv c1f4 g8f6 f1d3 f6d5",
+              "info depth 5 score cp 35 nodes 72932 pv f1d3 f8d6 e4d6 c7d6 c1f4",
+              "info depth 6 score cp 25 nodes 176419 pv f1d3 d7f6 c2c3 f6e4 d3e4 g8f6",
+              "info depth 7 score cp 26 nodes 443042 pv f1d3 g8f6 g1f3 f6e4 d3e4 d7f6 c1g5",
+              "info depth 8 score cp 22 nodes 1164869 pv c1g5 g8f6 g1f3 h7h6 e4f6 d7f6 f1b5 c7c6",
+              "info string tt hits 54918 cutoffs 16016 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 42038 cutoffs 34362 lmr tried 30771 double 760 researched 108 aspiration tried 6 low 0 high 0 null tried 834 cutoffs 493 futile skipped 0 reverse futile 0 candidates 5836678 children built 1605707 check fallbacks 36701 eval hits 171762 misses 1068127 quiet staged 4055136 unsorted 2984910",
+              "bestmove c1g5"
+            ],
+            "cpl": 35,
+            "win_loss": 3.2070016195239077,
+            "accuracy": 86.55494248162938
+          },
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18242674000113368,
+            "accuracy": 99.18370627159753
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "f1d3",
+            "book_hit": false,
+            "wall_ms": 12177.74,
+            "uci": [
+              "info string clock budget 12197 ms; move 5; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 51 nodes 63 pv c1g5",
+              "info depth 2 score cp 30 nodes 597 pv c1f4 f8e7",
+              "info depth 3 score cp 37 nodes 2053 pv c1f4 f8b4 c2c3",
+              "info depth 4 score cp 38 nodes 10755 pv c1f4 g8f6 f1d3 f6d5",
+              "info depth 5 score cp 35 nodes 72932 pv f1d3 f8d6 e4d6 c7d6 c1f4",
+              "info depth 6 score cp 25 nodes 176419 pv f1d3 d7f6 c2c3 f6e4 d3e4 g8f6",
+              "info depth 7 score cp 26 nodes 443042 pv f1d3 g8f6 g1f3 f6e4 d3e4 d7f6 c1g5",
+              "info depth 8 score cp 22 nodes 1164869 pv c1g5 g8f6 g1f3 h7h6 e4f6 d7f6 f1b5 c7c6",
+              "info depth 9 score cp 28 nodes 3297145 pv f1d3 g8f6 g1f3 f6e4 d3e4 d7f6 c1g5 f8e7 g5f6",
+              "info string tt hits 192630 cutoffs 56673 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 155998 cutoffs 129254 lmr tried 103923 double 5925 researched 309 aspiration tried 7 low 0 high 0 null tried 5369 cutoffs 3729 futile skipped 0 reverse futile 0 candidates 27527335 children built 7272176 check fallbacks 169811 eval hits 829494 misses 4762228 quiet staged 19575873 unsorted 14165801",
+              "bestmove f1d3"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18242674000113368,
+            "accuracy": 99.18370627159753
+          }
+        }
+      },
+      "reference": {
+        "move": "g1f3",
+        "cp": 49,
+        "nodes": 500527,
+        "depth": 19
+      },
+      "conditioned": {
+        "c1g5": {
+          "move": "c1g5",
+          "cp": 18,
+          "nodes": 500364,
+          "depth": 19
+        },
+        "f1d3": {
+          "move": "f1d3",
+          "cp": 53,
+          "nodes": 500213,
+          "depth": 21
+        },
+        "g1f3": {
+          "move": "g1f3",
+          "cp": 51,
+          "nodes": 500010,
+          "depth": 22
+        }
+      },
+      "best_cp": 53
+    },
+    {
+      "index": 12,
+      "prefix": [
+        "e2e4",
+        "c7c6",
+        "d2d4",
+        "d7d5",
+        "b1d2",
+        "d5e4",
+        "d2e4",
+        "g8f6"
+      ],
+      "fen": "rnbqkb1r/pp2pppp/2p2n2/8/3PN3/8/PPP2PPP/R1BQKBNR w KQkq - 1 5",
+      "label": "Seirawan games (Yasser 0, opponents 3; 3/3)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "e4f6",
+            "book_hit": true,
+            "wall_ms": 0.16,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove e4f6"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18374483270372366,
+            "accuracy": 99.17783256379639
+          },
+          "old": {
+            "move": "e4f6",
+            "book_hit": false,
+            "wall_ms": 2819.62,
+            "uci": [
+              "info string clock budget 2839 ms; move 5; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 24 nodes 47 pv e4f6",
+              "info depth 2 score cp 24 nodes 928 pv e4f6 e7f6",
+              "info depth 3 score cp 47 nodes 2244 pv e4f6 e7f6 c1f4",
+              "info depth 4 score cp 26 nodes 13229 pv e4f6 e7f6 c1f4 c8f5",
+              "info depth 5 score cp 30 nodes 20751 pv e4f6 e7f6 f1e2 f8d6 c1d2",
+              "info depth 6 score cp 19 nodes 64769 pv e4f6 e7f6 c1f4 f8d6 f4d6 d8d6",
+              "info depth 7 score cp 24 nodes 198495 pv e4f6 e7f6 f1c4 c8e6 c4e6 f7e6 c1f4",
+              "info depth 8 score cp 8 nodes 641542 pv e4f6 e7f6 c2c3 f8d6 f1d3 e8g8 d1h5 d8e8",
+              "info depth 9 score cp 16 nodes 1492158 pv e4f6 e7f6 f1c4 f8e7 c2c3 e8g8 c1f4 c8f5 g1f3",
+              "info string tt hits 51722 cutoffs 16317 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 46838 cutoffs 38352 lmr tried 27546 double 1552 researched 68 aspiration tried 7 low 0 high 0 null tried 1943 cutoffs 1489 futile skipped 0 reverse futile 0 candidates 6088265 children built 1717542 check fallbacks 19331 eval hits 233997 misses 1108052 quiet staged 4198204 unsorted 3061774",
+              "bestmove e4f6"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18374483270372366,
+            "accuracy": 99.17783256379639
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "e4f6",
+            "book_hit": true,
+            "wall_ms": 0.21,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove e4f6"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18374483270372366,
+            "accuracy": 99.17783256379639
+          },
+          "old": {
+            "move": "e4f6",
+            "book_hit": false,
+            "wall_ms": 12177.59,
+            "uci": [
+              "info string clock budget 12197 ms; move 5; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 24 nodes 47 pv e4f6",
+              "info depth 2 score cp 24 nodes 928 pv e4f6 e7f6",
+              "info depth 3 score cp 47 nodes 2244 pv e4f6 e7f6 c1f4",
+              "info depth 4 score cp 26 nodes 13229 pv e4f6 e7f6 c1f4 c8f5",
+              "info depth 5 score cp 30 nodes 20751 pv e4f6 e7f6 f1e2 f8d6 c1d2",
+              "info depth 6 score cp 19 nodes 64769 pv e4f6 e7f6 c1f4 f8d6 f4d6 d8d6",
+              "info depth 7 score cp 24 nodes 198495 pv e4f6 e7f6 f1c4 c8e6 c4e6 f7e6 c1f4",
+              "info depth 8 score cp 8 nodes 641542 pv e4f6 e7f6 c2c3 f8d6 f1d3 e8g8 d1h5 d8e8",
+              "info depth 9 score cp 16 nodes 1492158 pv e4f6 e7f6 f1c4 f8e7 c2c3 e8g8 c1f4 c8f5 g1f3",
+              "info depth 10 score cp 9 nodes 4733718 pv e4f6 e7f6 f1c4 f8d6 d1e2 d6e7 e2h5 e8g8 g1e2 c8e6",
+              "info string tt hits 149645 cutoffs 42377 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 159772 cutoffs 136374 lmr tried 91215 double 4242 researched 347 aspiration tried 8 low 0 high 0 null tried 5149 cutoffs 3712 futile skipped 0 reverse futile 0 candidates 27595766 children built 7352885 check fallbacks 113023 eval hits 1034229 misses 4631976 quiet staged 18893261 unsorted 14113250",
+              "bestmove e4f6"
+            ],
+            "cpl": 2,
+            "win_loss": 0.18374483270372366,
+            "accuracy": 99.17783256379639
+          }
+        }
+      },
+      "reference": {
+        "move": "e4f6",
+        "cp": 25,
+        "nodes": 500232,
+        "depth": 21
+      },
+      "conditioned": {
+        "e4f6": {
+          "move": "e4f6",
+          "cp": 23,
+          "nodes": 500065,
+          "depth": 20
+        }
+      },
+      "best_cp": 25
+    },
+    {
+      "index": 13,
+      "prefix": [
+        "g1f3",
+        "d7d5",
+        "g2g3",
+        "c7c5",
+        "f1g2",
+        "b8c6",
+        "d2d4",
+        "g8f6",
+        "e1g1"
+      ],
+      "fen": "r1bqkb1r/pp2pppp/2n2n2/2pp4/3P4/5NP1/PPP1PPBP/RNBQ1RK1 b kq - 2 5",
+      "label": "Seirawan games (Yasser 3, opponents 0; 3/4)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "e7e6",
+            "book_hit": false,
+            "wall_ms": 2819.67,
+            "uci": [
+              "info string clock budget 2839 ms; move 5; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 3 nodes 98 pv e7e6",
+              "info depth 2 score cp 0 nodes 610 pv c5d4 f3d4",
+              "info depth 3 score cp 9 nodes 2386 pv c5d4 f3d4 c8g4",
+              "info depth 4 score cp 3 nodes 18666 pv e7e6 c1e3 c5d4 e3d4",
+              "info depth 5 score cp 21 nodes 47101 pv c5d4 f3d4 c6d4 d1d4 c8f5",
+              "info depth 6 score cp 7 nodes 164414 pv e7e6 c1e3 f6g4 d1d2 g4e3 d2e3",
+              "info depth 7 score cp 14 nodes 547936 pv e7e6 b1c3 f8d6 c1e3 c5c4 a2a3 e8g8",
+              "info string tt hits 52287 cutoffs 15615 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 38866 cutoffs 34671 lmr tried 21735 double 355 researched 50 aspiration tried 5 low 0 high 0 null tried 708 cutoffs 475 futile skipped 0 reverse futile 0 candidates 6062214 children built 1593841 check fallbacks 12854 eval hits 245804 misses 1116920 quiet staged 4188765 unsorted 2954820",
+              "bestmove e7e6"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          },
+          "new": {
+            "move": "c8g4",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 3, opponents 0; 3/4); clock decay deferred",
+              "bestmove c8g4"
+            ],
+            "cpl": 30,
+            "win_loss": 2.740305283941609,
+            "accuracy": 88.39673580218917
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "c8g4",
+            "book_hit": false,
+            "wall_ms": 12177.58,
+            "uci": [
+              "info string clock budget 12197 ms; move 5; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 3 nodes 98 pv e7e6",
+              "info depth 2 score cp 0 nodes 610 pv c5d4 f3d4",
+              "info depth 3 score cp 9 nodes 2386 pv c5d4 f3d4 c8g4",
+              "info depth 4 score cp 3 nodes 18666 pv e7e6 c1e3 c5d4 e3d4",
+              "info depth 5 score cp 21 nodes 47101 pv c5d4 f3d4 c6d4 d1d4 c8f5",
+              "info depth 6 score cp 7 nodes 164414 pv e7e6 c1e3 f6g4 d1d2 g4e3 d2e3",
+              "info depth 7 score cp 14 nodes 547936 pv e7e6 b1c3 f8d6 c1e3 c5c4 a2a3 e8g8",
+              "info depth 8 score cp 11 nodes 1814546 pv c8g4 c2c3 e7e6 c1f4 c5d4 f3d4 f8d6 d4c6",
+              "info depth 9 score cp 24 nodes 3494589 pv c8g4 c2c3 e7e6 d1b3 d8b6 b3b6 a7b6 c1e3 f8d6",
+              "info string tt hits 164977 cutoffs 47521 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 132005 cutoffs 117411 lmr tried 74073 double 3136 researched 120 aspiration tried 7 low 0 high 0 null tried 4105 cutoffs 3128 futile skipped 0 reverse futile 0 candidates 27763025 children built 7033388 check fallbacks 47858 eval hits 1231915 misses 4724749 quiet staged 19879983 unsorted 14176447",
+              "bestmove c8g4"
+            ],
+            "cpl": 30,
+            "win_loss": 2.740305283941609,
+            "accuracy": 88.39673580218917
+          },
+          "new": {
+            "move": "c8g4",
+            "book_hit": true,
+            "wall_ms": 0.18,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 3, opponents 0; 3/4); clock decay deferred",
+              "bestmove c8g4"
+            ],
+            "cpl": 30,
+            "win_loss": 2.740305283941609,
+            "accuracy": 88.39673580218917
+          }
+        }
+      },
+      "reference": {
+        "move": "e7e6",
+        "cp": -43,
+        "nodes": 500640,
+        "depth": 20
+      },
+      "conditioned": {
+        "c8g4": {
+          "move": "c8g4",
+          "cp": -62,
+          "nodes": 500277,
+          "depth": 19
+        },
+        "e7e6": {
+          "move": "e7e6",
+          "cp": -32,
+          "nodes": 500119,
+          "depth": 20
+        }
+      },
+      "best_cp": -32
+    },
+    {
+      "index": 14,
+      "prefix": [
+        "e2e4",
+        "e7e5",
+        "g1f3",
+        "g8f6",
+        "f3e5",
+        "d7d6",
+        "e5f3",
+        "f6e4",
+        "d2d4",
+        "d6d5"
+      ],
+      "fen": "rnbqkb1r/ppp2ppp/8/3p4/3Pn3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 6",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/4)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "f1d3",
+            "book_hit": true,
+            "wall_ms": 0.28,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove f1d3"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4570422607701161,
+            "accuracy": 97.96721181851257
+          },
+          "old": {
+            "move": "f1d3",
+            "book_hit": false,
+            "wall_ms": 2819.51,
+            "uci": [
+              "info string clock budget 2839 ms; move 6; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 12 nodes 71 pv c1f4",
+              "info depth 2 score cp -3 nodes 568 pv c1f4 c8d7",
+              "info depth 3 score cp 1 nodes 1741 pv c1f4 c8d7 c2c3",
+              "info depth 4 score cp 1 nodes 10860 pv c1f4 c8d7 f1d3 f8b4",
+              "info depth 5 score cp 7 nodes 72747 pv b1d2 f8e7 d2e4 d5e4 f1b5",
+              "info depth 6 score cp 7 nodes 137404 pv b1d2 f8e7 d2e4 d5e4 f1b5 c7c6",
+              "info depth 7 score cp 7 nodes 672736 pv f1d3 f8e7 e1g1 e8g8 c1f4 c8d7 d3e4",
+              "info depth 8 score cp 7 nodes 1312883 pv f1d3 f8d6 d3e4 d5e4 f3g5 c8f5 b1c3 d6b4",
+              "info string tt hits 48512 cutoffs 15089 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 36137 cutoffs 30012 lmr tried 23643 double 353 researched 75 aspiration tried 6 low 0 high 0 null tried 733 cutoffs 372 futile skipped 0 reverse futile 0 candidates 5744114 children built 1628549 check fallbacks 62704 eval hits 175483 misses 1092777 quiet staged 3764805 unsorted 3031094",
+              "bestmove f1d3"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4570422607701161,
+            "accuracy": 97.96721181851257
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "f1d3",
+            "book_hit": true,
+            "wall_ms": 0.18,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove f1d3"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4570422607701161,
+            "accuracy": 97.96721181851257
+          },
+          "old": {
+            "move": "f1d3",
+            "book_hit": false,
+            "wall_ms": 12177.61,
+            "uci": [
+              "info string clock budget 12197 ms; move 6; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 12 nodes 71 pv c1f4",
+              "info depth 2 score cp -3 nodes 568 pv c1f4 c8d7",
+              "info depth 3 score cp 1 nodes 1741 pv c1f4 c8d7 c2c3",
+              "info depth 4 score cp 1 nodes 10860 pv c1f4 c8d7 f1d3 f8b4",
+              "info depth 5 score cp 7 nodes 72747 pv b1d2 f8e7 d2e4 d5e4 f1b5",
+              "info depth 6 score cp 7 nodes 137404 pv b1d2 f8e7 d2e4 d5e4 f1b5 c7c6",
+              "info depth 7 score cp 7 nodes 672736 pv f1d3 f8e7 e1g1 e8g8 c1f4 c8d7 d3e4",
+              "info depth 8 score cp 7 nodes 1312883 pv f1d3 f8d6 d3e4 d5e4 f3g5 c8f5 b1c3 d6b4",
+              "info depth 9 score cp 11 nodes 4351429 pv f1d3 f8d6 b1d2 c8f5 e1g1 e8g8 d2e4 f5e4 c2c3",
+              "info string tt hits 171257 cutoffs 50533 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 131991 cutoffs 110636 lmr tried 104693 double 2592 researched 319 aspiration tried 7 low 0 high 0 null tried 4024 cutoffs 2410 futile skipped 0 reverse futile 0 candidates 25130538 children built 7140028 check fallbacks 253839 eval hits 760782 misses 4807871 quiet staged 16448914 unsorted 13222977",
+              "bestmove f1d3"
+            ],
+            "cpl": 5,
+            "win_loss": 0.4570422607701161,
+            "accuracy": 97.96721181851257
+          }
+        }
+      },
+      "reference": {
+        "move": "f1d3",
+        "cp": 48,
+        "nodes": 500136,
+        "depth": 19
+      },
+      "conditioned": {
+        "f1d3": {
+          "move": "f1d3",
+          "cp": 43,
+          "nodes": 500074,
+          "depth": 20
+        }
+      },
+      "best_cp": 48
+    },
+    {
+      "index": 15,
+      "prefix": [
+        "e2e4",
+        "c7c6",
+        "d2d4",
+        "d7d5",
+        "b1d2",
+        "d5e4",
+        "d2e4",
+        "c8f5",
+        "e4g3",
+        "f5g6",
+        "h2h4",
+        "h7h6"
+      ],
+      "fen": "rn1qkbnr/pp2ppp1/2p3bp/8/3P3P/6N1/PPP2PP1/R1BQKBNR w KQkq - 0 7",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/5)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "g1f3",
+            "book_hit": false,
+            "wall_ms": 2820.33,
+            "uci": [
+              "info string clock budget 2839 ms; move 7; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 29 nodes 175 pv c1f4",
+              "info depth 2 score cp 12 nodes 1222 pv h4h5 g6h7",
+              "info depth 3 score cp 24 nodes 4865 pv c1f4 g8f6 f1d3",
+              "info depth 4 score cp 17 nodes 28038 pv f1c4 g8f6 c1f4 e7e6",
+              "info depth 5 score cp 19 nodes 52932 pv f1c4 e7e6 c1f4 f8b4 c2c3",
+              "info depth 6 score cp 14 nodes 166236 pv f1c4 e7e6 h4h5 g6h7 c1f4 g8f6",
+              "info depth 7 score cp 21 nodes 544549 pv g1f3 e7e6 f1d3 g6d3 d1d3 f8d6 f3e5",
+              "info depth 8 score cp 18 nodes 997379 pv g1f3 e7e6 h4h5 g6h7 c1f4 g8f6 f1d3 f8d6",
+              "info string tt hits 54085 cutoffs 17799 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 41484 cutoffs 34770 lmr tried 27672 double 1123 researched 60 aspiration tried 6 low 0 high 0 null tried 1044 cutoffs 647 futile skipped 0 reverse futile 0 candidates 6043905 children built 1589503 check fallbacks 16670 eval hits 193140 misses 1073022 quiet staged 4016048 unsorted 3120291",
+              "bestmove g1f3"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09149071020043209,
+            "accuracy": 99.5897519383971
+          },
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.29,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/5); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09149071020043209,
+            "accuracy": 99.5897519383971
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "g1f3",
+            "book_hit": false,
+            "wall_ms": 12177.66,
+            "uci": [
+              "info string clock budget 12197 ms; move 7; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 29 nodes 175 pv c1f4",
+              "info depth 2 score cp 12 nodes 1222 pv h4h5 g6h7",
+              "info depth 3 score cp 24 nodes 4865 pv c1f4 g8f6 f1d3",
+              "info depth 4 score cp 17 nodes 28038 pv f1c4 g8f6 c1f4 e7e6",
+              "info depth 5 score cp 19 nodes 52932 pv f1c4 e7e6 c1f4 f8b4 c2c3",
+              "info depth 6 score cp 14 nodes 166236 pv f1c4 e7e6 h4h5 g6h7 c1f4 g8f6",
+              "info depth 7 score cp 21 nodes 544549 pv g1f3 e7e6 f1d3 g6d3 d1d3 f8d6 f3e5",
+              "info depth 8 score cp 18 nodes 997379 pv g1f3 e7e6 h4h5 g6h7 c1f4 g8f6 f1d3 f8d6",
+              "info depth 9 score cp 24 nodes 2339565 pv g1f3 e7e6 f3e5 g6h7 f1d3 g8f6 d3h7 h8h7 c2c3",
+              "info string tt hits 132612 cutoffs 36785 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 116720 cutoffs 98392 lmr tried 76805 double 3323 researched 206 aspiration tried 7 low 0 high 0 null tried 3755 cutoffs 2673 futile skipped 0 reverse futile 0 candidates 27683473 children built 6985101 check fallbacks 64131 eval hits 901746 misses 4634983 quiet staged 18831799 unsorted 14619430",
+              "bestmove g1f3"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09149071020043209,
+            "accuracy": 99.5897519383971
+          },
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.29,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/5); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 1,
+            "win_loss": 0.09149071020043209,
+            "accuracy": 99.5897519383971
+          }
+        }
+      },
+      "reference": {
+        "move": "g1f3",
+        "cp": 43,
+        "nodes": 500559,
+        "depth": 19
+      },
+      "conditioned": {
+        "g1f3": {
+          "move": "g1f3",
+          "cp": 42,
+          "nodes": 500122,
+          "depth": 20
+        }
+      },
+      "best_cp": 43
+    },
+    {
+      "index": 16,
+      "prefix": [
+        "e2e4",
+        "e7e6",
+        "d2d4",
+        "d7d5",
+        "b1c3",
+        "g8f6",
+        "c1g5",
+        "f8e7",
+        "e4e5",
+        "f6d7",
+        "g5e7",
+        "d8e7"
+      ],
+      "fen": "rnb1k2r/pppnqppp/4p3/3pP3/3P4/2N5/PPP2PPP/R2QKBNR w KQkq - 0 7",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/4)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "f2f4",
+            "book_hit": true,
+            "wall_ms": 0.19,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove f2f4"
+            ],
+            "cpl": 3,
+            "win_loss": 0.27422656977990556,
+            "accuracy": 98.77543099715969
+          },
+          "old": {
+            "move": "a2a3",
+            "book_hit": false,
+            "wall_ms": 2819.59,
+            "uci": [
+              "info string clock budget 2839 ms; move 7; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 46 nodes 67 pv f1d3",
+              "info depth 2 score cp 19 nodes 529 pv f1d3 b8c6",
+              "info depth 3 score cp 29 nodes 12345 pv d1g4 e8g8 f1d3",
+              "info depth 4 score cp 12 nodes 31611 pv a2a3 e8g8 f1b5 e7h4",
+              "info depth 5 score cp 18 nodes 68187 pv a2a3 e8g8 f1b5 e7g5 g2g4",
+              "info depth 6 score cp 8 nodes 353200 pv a2a3 e8g8 g1f3 a7a6 f1d3 b8c6",
+              "info depth 7 score cp 17 nodes 1021907 pv a2a3 a7a6 d1g4 e8g8 f1d3 b8c6 g1f3",
+              "info string tt hits 42503 cutoffs 13716 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 30167 cutoffs 25846 lmr tried 22073 double 48 researched 117 aspiration tried 5 low 0 high 0 null tried 259 cutoffs 116 futile skipped 0 reverse futile 0 candidates 5001738 children built 1669223 check fallbacks 36562 eval hits 216268 misses 1132871 quiet staged 2805440 unsorted 1961912",
+              "bestmove a2a3"
+            ],
+            "cpl": 35,
+            "win_loss": 3.211234200999847,
+            "accuracy": 86.53840947201321
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "f2f4",
+            "book_hit": true,
+            "wall_ms": 0.27,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove f2f4"
+            ],
+            "cpl": 3,
+            "win_loss": 0.27422656977990556,
+            "accuracy": 98.77543099715969
+          },
+          "old": {
+            "move": "a2a3",
+            "book_hit": false,
+            "wall_ms": 12177.7,
+            "uci": [
+              "info string clock budget 12197 ms; move 7; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 46 nodes 67 pv f1d3",
+              "info depth 2 score cp 19 nodes 529 pv f1d3 b8c6",
+              "info depth 3 score cp 29 nodes 12345 pv d1g4 e8g8 f1d3",
+              "info depth 4 score cp 12 nodes 31611 pv a2a3 e8g8 f1b5 e7h4",
+              "info depth 5 score cp 18 nodes 68187 pv a2a3 e8g8 f1b5 e7g5 g2g4",
+              "info depth 6 score cp 8 nodes 353200 pv a2a3 e8g8 g1f3 a7a6 f1d3 b8c6",
+              "info depth 7 score cp 17 nodes 1021907 pv a2a3 a7a6 d1g4 e8g8 f1d3 b8c6 g1f3",
+              "info depth 8 score cp 13 nodes 2113124 pv a2a3 e8g8 f1d3 e7g5 d1f3 b8c6 g1h3 g5h4",
+              "info depth 9 score cp 13 nodes 5959860 pv a2a3 e8g8 f1d3 c7c5 d1h5 h7h6 g1f3 b8c6 h5g4",
+              "info string tt hits 179701 cutoffs 52140 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 133481 cutoffs 116754 lmr tried 107526 double 2602 researched 389 aspiration tried 7 low 0 high 0 null tried 1973 cutoffs 1305 futile skipped 0 reverse futile 0 candidates 22416577 children built 7277166 check fallbacks 133289 eval hits 937582 misses 4915604 quiet staged 12922345 unsorted 9587921",
+              "bestmove a2a3"
+            ],
+            "cpl": 35,
+            "win_loss": 3.211234200999847,
+            "accuracy": 86.53840947201321
+          }
+        }
+      },
+      "reference": {
+        "move": "f2f4",
+        "cp": 47,
+        "nodes": 500038,
+        "depth": 18
+      },
+      "conditioned": {
+        "a2a3": {
+          "move": "a2a3",
+          "cp": 12,
+          "nodes": 500011,
+          "depth": 21
+        },
+        "f2f4": {
+          "move": "f2f4",
+          "cp": 44,
+          "nodes": 500492,
+          "depth": 21
+        }
+      },
+      "best_cp": 47
+    },
+    {
+      "index": 17,
+      "prefix": [
+        "e2e4",
+        "c7c6",
+        "d2d4",
+        "d7d5",
+        "b1d2",
+        "d5e4",
+        "d2e4",
+        "c8f5",
+        "e4g3",
+        "f5g6",
+        "h2h4",
+        "h7h6",
+        "g1f3",
+        "b8d7"
+      ],
+      "fen": "r2qkbnr/pp1nppp1/2p3bp/8/3P3P/5NN1/PPP2PP1/R1BQKB1R w KQkq - 2 8",
+      "label": "Seirawan games (Yasser 0, opponents 4; 4/4)",
+      "clocks": {
+        "1+1": {
+          "old": {
+            "move": "f1d3",
+            "book_hit": false,
+            "wall_ms": 2819.7,
+            "uci": [
+              "info string clock budget 2839 ms; move 8; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 41 nodes 79 pv c1f4",
+              "info depth 2 score cp 41 nodes 805 pv f1d3 g6d3",
+              "info depth 3 score cp 41 nodes 1697 pv f1d3 g6d3 d1d3",
+              "info depth 4 score cp 31 nodes 18463 pv h4h5 g6h7 f1d3 e7e6",
+              "info depth 5 score cp 47 nodes 27319 pv h4h5 g6h7 c1f4 d8a5 c2c3",
+              "info depth 6 score cp 29 nodes 115646 pv f1d3 g6d3 d1d3 d8b6 d3f5 g8f6",
+              "info depth 7 score cp 43 nodes 248743 pv f1d3 g6d3 d1d3 d8b6 b2b3 b6b4 c1d2",
+              "info depth 8 score cp 35 nodes 624192 pv f1d3 g6d3 d1d3 e7e6 c1f4 d7b6 c2c3 f8d6",
+              "info depth 9 score cp 34 nodes 1628781 pv f1d3 g6d3 d1d3 e7e6 c1f4 d7f6 e1c1 f8d6 f3e5",
+              "info string tt hits 44268 cutoffs 12500 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 42184 cutoffs 34807 lmr tried 23749 double 1297 researched 41 aspiration tried 7 low 0 high 0 null tried 1672 cutoffs 1228 futile skipped 0 reverse futile 0 candidates 6576251 children built 1659885 check fallbacks 59422 eval hits 202067 misses 1103956 quiet staged 4911492 unsorted 3582168",
+              "bestmove f1d3"
+            ],
+            "cpl": 13,
+            "win_loss": 1.1918050410873136,
+            "accuracy": 94.78297854044177
+          },
+          "new": {
+            "move": "h4h5",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove h4h5"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        },
+        "5+3": {
+          "old": {
+            "move": "f1d3",
+            "book_hit": false,
+            "wall_ms": 12177.97,
+            "uci": [
+              "info string clock budget 12197 ms; move 8; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 41 nodes 79 pv c1f4",
+              "info depth 2 score cp 41 nodes 805 pv f1d3 g6d3",
+              "info depth 3 score cp 41 nodes 1697 pv f1d3 g6d3 d1d3",
+              "info depth 4 score cp 31 nodes 18463 pv h4h5 g6h7 f1d3 e7e6",
+              "info depth 5 score cp 47 nodes 27319 pv h4h5 g6h7 c1f4 d8a5 c2c3",
+              "info depth 6 score cp 29 nodes 115646 pv f1d3 g6d3 d1d3 d8b6 d3f5 g8f6",
+              "info depth 7 score cp 43 nodes 248743 pv f1d3 g6d3 d1d3 d8b6 b2b3 b6b4 c1d2",
+              "info depth 8 score cp 35 nodes 624192 pv f1d3 g6d3 d1d3 e7e6 c1f4 d7b6 c2c3 f8d6",
+              "info depth 9 score cp 34 nodes 1628781 pv f1d3 g6d3 d1d3 e7e6 c1f4 d7f6 e1c1 f8d6 f3e5",
+              "info depth 10 score cp 28 nodes 5878799 pv f1d3 g6d3 d1d3 e7e6 c1f4 d7f6 e1c1 f8d6 f4d6 d8d6",
+              "info string tt hits 112818 cutoffs 31558 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 112799 cutoffs 95906 lmr tried 62905 double 3591 researched 162 aspiration tried 8 low 0 high 0 null tried 4375 cutoffs 3218 futile skipped 0 reverse futile 0 candidates 29329230 children built 7090404 check fallbacks 264565 eval hits 918555 misses 4595594 quiet staged 21485969 unsorted 15255877",
+              "bestmove f1d3"
+            ],
+            "cpl": 13,
+            "win_loss": 1.1918050410873136,
+            "accuracy": 94.78297854044177
+          },
+          "new": {
+            "move": "h4h5",
+            "book_hit": true,
+            "wall_ms": 0.17,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 4; 4/4); clock decay deferred",
+              "bestmove h4h5"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        }
+      },
+      "reference": {
+        "move": "h4h5",
+        "cp": 29,
+        "nodes": 500200,
+        "depth": 20
+      },
+      "conditioned": {
+        "f1d3": {
+          "move": "f1d3",
+          "cp": 28,
+          "nodes": 500271,
+          "depth": 21
+        },
+        "h4h5": {
+          "move": "h4h5",
+          "cp": 41,
+          "nodes": 500249,
+          "depth": 21
+        }
+      },
+      "best_cp": 41
+    },
+    {
+      "index": 18,
+      "prefix": [
+        "e2e4",
+        "e7e6",
+        "d2d4",
+        "d7d5",
+        "b1c3",
+        "g8f6",
+        "c1g5",
+        "f8e7",
+        "e4e5",
+        "f6d7",
+        "g5e7",
+        "d8e7",
+        "f2f4",
+        "a7a6"
+      ],
+      "fen": "rnb1k2r/1ppnqppp/p3p3/3pP3/3P1P2/2N5/PPP3PP/R2QKBNR w KQkq - 0 8",
+      "label": "Seirawan games (Yasser 0, opponents 3; 3/3)",
+      "clocks": {
+        "1+1": {
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.19,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 8,
+            "win_loss": 0.7301981428520179,
+            "accuracy": 96.77152723730488
+          },
+          "old": {
+            "move": "d1g4",
+            "book_hit": false,
+            "wall_ms": 2819.68,
+            "uci": [
+              "info string clock budget 2839 ms; move 8; base 60000 ms; increment 1000 ms; search move 1",
+              "info depth 1 score cp 25 nodes 87 pv f1d3",
+              "info depth 2 score cp -4 nodes 1605 pv f4f5 b8c6",
+              "info depth 3 score cp 14 nodes 7521 pv d1g4 e8g8 g1f3",
+              "info depth 4 score cp -8 nodes 31944 pv f4f5 d7b6 f5e6 c8e6",
+              "info depth 5 score cp 8 nodes 55538 pv f4f5 b8c6 f5e6 e7e6 g1f3",
+              "info depth 6 score cp -12 nodes 379788 pv d1h5 e7b4 e1c1 g7g6 h5g5 b8c6",
+              "info depth 7 score cp 4 nodes 1244290 pv d1g4 e8g8 f1d3 e7b4 e1c1 b8c6 g1f3",
+              "info string tt hits 34204 cutoffs 10938 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 23859 cutoffs 20201 lmr tried 19277 double 54 researched 76 aspiration tried 5 low 0 high 0 null tried 322 cutoffs 172 futile skipped 0 reverse futile 0 candidates 4618032 children built 1622823 check fallbacks 41144 eval hits 195406 misses 1109487 quiet staged 2250737 unsorted 1665770",
+              "bestmove d1g4"
+            ],
+            "cpl": 0,
+            "win_loss": 0,
+            "accuracy": 99.9999
+          }
+        },
+        "5+3": {
+          "new": {
+            "move": "g1f3",
+            "book_hit": true,
+            "wall_ms": 0.27,
+            "uci": [
+              "info string opening book Seirawan games (Yasser 0, opponents 3; 3/3); clock decay deferred",
+              "bestmove g1f3"
+            ],
+            "cpl": 8,
+            "win_loss": 0.7301981428520179,
+            "accuracy": 96.77152723730488
+          },
+          "old": {
+            "move": "d1h5",
+            "book_hit": false,
+            "wall_ms": 12177.58,
+            "uci": [
+              "info string clock budget 12197 ms; move 8; base 300000 ms; increment 3000 ms; search move 1",
+              "info depth 1 score cp 25 nodes 87 pv f1d3",
+              "info depth 2 score cp -4 nodes 1605 pv f4f5 b8c6",
+              "info depth 3 score cp 14 nodes 7521 pv d1g4 e8g8 g1f3",
+              "info depth 4 score cp -8 nodes 31944 pv f4f5 d7b6 f5e6 c8e6",
+              "info depth 5 score cp 8 nodes 55538 pv f4f5 b8c6 f5e6 e7e6 g1f3",
+              "info depth 6 score cp -12 nodes 379788 pv d1h5 e7b4 e1c1 g7g6 h5g5 b8c6",
+              "info depth 7 score cp 4 nodes 1244290 pv d1g4 e8g8 f1d3 e7b4 e1c1 b8c6 g1f3",
+              "info depth 8 score cp 1 nodes 1984220 pv d1g4 e8g8 f1d3 e7b4 e1c1 b8c6 g1f3 b7b5",
+              "info depth 9 score cp 0 nodes 5662876 pv d1h5 c7c5 g1f3 b8c6 e1c1 g7g6 h5h6 c5d4 f3d4",
+              "info string tt hits 140647 cutoffs 39673 prior-search hits 0 prior-search cutoffs 0 lazy preferred tried 105500 cutoffs 91079 lmr tried 83762 double 3209 researched 217 aspiration tried 7 low 0 high 0 null tried 2893 cutoffs 1986 futile skipped 0 reverse futile 0 candidates 19865933 children built 6796416 check fallbacks 174109 eval hits 821092 misses 4599180 quiet staged 10235667 unsorted 7984030",
+              "bestmove d1h5"
+            ],
+            "cpl": 48,
+            "win_loss": 4.402206500625468,
+            "accuracy": 82.00529449060579
+          }
+        }
+      },
+      "reference": {
+        "move": "d1g4",
+        "cp": 45,
+        "nodes": 500470,
+        "depth": 21
+      },
+      "conditioned": {
+        "d1g4": {
+          "move": "d1g4",
+          "cp": 54,
+          "nodes": 500578,
+          "depth": 21
+        },
+        "d1h5": {
+          "move": "d1h5",
+          "cp": 6,
+          "nodes": 500181,
+          "depth": 19
+        },
+        "g1f3": {
+          "move": "g1f3",
+          "cp": 46,
+          "nodes": 500416,
+          "depth": 21
+        }
+      },
+      "best_cp": 54
+    }
+  ],
+  "heldout_games": 226,
+  "heldout_trajectories": 452,
+  "first_new_reply_by_key": {
+    "1": 1,
+    "16": 2,
+    "3": 1,
+    "2": 3,
+    "6": 1,
+    "15": 2,
+    "14": 1,
+    "4": 2
+  },
+  "first_new_reply_trajectories": 13,
+  "affected_distinct_games": 13,
+  "coverage_old": {
+    "own_positions": 3612,
+    "lookup_positions": 1150,
+    "reachable_replies": 612,
+    "divergent_last_reply": 421,
+    "games": 452,
+    "games_with_reply": 446,
+    "games_with_four_replies": 16,
+    "games_with_six_replies": 9
+  },
+  "coverage_new": {
+    "own_positions": 3612,
+    "lookup_positions": 1177,
+    "reachable_replies": 632,
+    "divergent_last_reply": 424,
+    "games": 452,
+    "games_with_reply": 446,
+    "games_with_four_replies": 19,
+    "games_with_six_replies": 10
+  },
+  "summary": {
+    "1+1": {
+      "all": {
+        "n": 18,
+        "old": {
+          "accuracy": 95.41504835196525,
+          "cpl": 11.777777777777779,
+          "win_loss": 1.0776628037311344,
+          "wall_ms": 2819.75,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.16213692251888,
+          "cpl": 4.611111111111111,
+          "win_loss": 0.4209046302634868,
+          "wall_ms": 0.18888888888888888,
+          "book_hit": 1
+        },
+        "same_moves": 6,
+        "accuracy_delta": 2.7470885705536414,
+        "better": 9,
+        "worse": 3,
+        "equal": 6
+      },
+      "meaningful": {
+        "n": 18,
+        "old": {
+          "accuracy": 95.41504835196525,
+          "cpl": 11.777777777777779,
+          "win_loss": 1.0776628037311344,
+          "wall_ms": 2819.75,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.16213692251888,
+          "cpl": 4.611111111111111,
+          "win_loss": 0.4209046302634868,
+          "wall_ms": 0.18888888888888888,
+          "book_hit": 1
+        },
+        "same_moves": 6,
+        "accuracy_delta": 2.7470885705536414,
+        "better": 9,
+        "worse": 3,
+        "equal": 6
+      },
+      "empirical_first_hit": {
+        "n": 13,
+        "old": {
+          "accuracy": 94.53715176958937,
+          "cpl": 14,
+          "win_loss": 1.2801825121307786,
+          "wall_ms": 2819.8315384615385,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.75007265081048,
+          "cpl": 3.076923076923077,
+          "win_loss": 0.28047400593221283,
+          "wall_ms": 0.19923076923076924,
+          "book_hit": 1
+        },
+        "same_moves": 4,
+        "accuracy_delta": 4.212920881221113,
+        "better": 9,
+        "worse": 0,
+        "equal": 4
+      }
+    },
+    "5+3": {
+      "all": {
+        "n": 18,
+        "old": {
+          "accuracy": 94.95481795922437,
+          "cpl": 13,
+          "win_loss": 1.1889980899722292,
+          "wall_ms": 12177.744444444445,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.16213692251888,
+          "cpl": 4.611111111111111,
+          "win_loss": 0.4209046302634868,
+          "wall_ms": 0.19777777777777777,
+          "book_hit": 1
+        },
+        "same_moves": 7,
+        "accuracy_delta": 3.207318963294518,
+        "better": 9,
+        "worse": 2,
+        "equal": 7
+      },
+      "meaningful": {
+        "n": 18,
+        "old": {
+          "accuracy": 94.95481795922437,
+          "cpl": 13,
+          "win_loss": 1.1889980899722292,
+          "wall_ms": 12177.744444444445,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.16213692251888,
+          "cpl": 4.611111111111111,
+          "win_loss": 0.4209046302634868,
+          "wall_ms": 0.19777777777777777,
+          "book_hit": 1
+        },
+        "same_moves": 7,
+        "accuracy_delta": 3.207318963294518,
+        "better": 9,
+        "worse": 2,
+        "equal": 7
+      },
+      "empirical_first_hit": {
+        "n": 13,
+        "old": {
+          "accuracy": 94.53715176958937,
+          "cpl": 14,
+          "win_loss": 1.2801825121307786,
+          "wall_ms": 12177.576923076924,
+          "book_hit": 0
+        },
+        "new": {
+          "accuracy": 98.75007265081048,
+          "cpl": 3.076923076923077,
+          "win_loss": 0.28047400593221283,
+          "wall_ms": 0.20076923076923078,
+          "book_hit": 1
+        },
+        "same_moves": 4,
+        "accuracy_delta": 4.212920881221113,
+        "better": 9,
+        "worse": 0,
+        "equal": 4
+      }
+    }
+  }
+}
