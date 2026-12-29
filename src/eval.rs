@@ -477,6 +477,10 @@ struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
     all: [BitBoard; 2],
+    #[cfg(feature = "available-force")]
+    available_attacks: [BitBoard; 6], // pin-compatible reach, side to move
+    #[cfg(feature = "available-force")]
+    available_defended: BitBoard, // pin-compatible enemy protection
     pawn_attacks: [BitBoard; 2],
     space: [i32; 2],
     pinned: [BitBoard; 2],
@@ -494,6 +498,10 @@ impl PositionInfo {
             attacks: [BitBoard::EMPTY; 64],
             values: [0; 64],
             all: [BitBoard::EMPTY; 2],
+            #[cfg(feature = "available-force")]
+            available_attacks: [BitBoard::EMPTY; 6],
+            #[cfg(feature = "available-force")]
+            available_defended: BitBoard::EMPTY,
             pawn_attacks: pawn_facts.attacks,
             space: [0; 2],
             pinned: [
@@ -525,8 +533,14 @@ impl PositionInfo {
                     let value = SEIRAWAN_VALUES[piece as usize];
                     info.values[s as usize] = value;
                     let reach = a | s.bitboard();
-                    info.space[c as usize] +=
-                        pop(space_reach(b, c, info.pinned[c as usize], s, a) & enemy_half(c));
+                    let usable = space_reach(b, c, info.pinned[c as usize], s, a);
+                    info.space[c as usize] += pop(usable & enemy_half(c));
+                    #[cfg(feature = "available-force")]
+                    if c == b.side_to_move() {
+                        info.available_attacks[piece as usize] |= usable;
+                    } else {
+                        info.available_defended |= usable;
+                    }
                     // King value is zero here (mate is scored by search).
                     info.king_force[c as usize][0] +=
                         value * (!(reach & zones[0]).is_empty()) as i32;
@@ -1225,6 +1239,101 @@ pub fn promotion_route_deltas(b: &Board, c: Color) -> (i32, i32) {
 /// A source-aligned candidate: the five published categories remain the
 /// only terms. All contextual weights are explicit engineering hypotheses,
 /// not a numerical evaluation function authored by Seirawan.
+/// Static, discounted Force immediately available to the side with the
+/// move. A defended target is credited only for its value in excess of a
+/// cheaper attacker. Count one best opportunity, never sum mutually
+/// exclusive moves. No actual board move, SEE chain, or tactical search.
+/// While in check, consider only a capturable checking piece (single
+/// check for nonking captures); check is not immunity from exchange.
+#[cfg(feature = "available-force")]
+#[inline]
+fn available_force(b: &Board, info: &PositionInfo) -> i32 {
+    let us = b.side_to_move();
+    let them = !us;
+    let a = &info.available_attacks;
+    let pawns = a[Piece::Pawn as usize];
+    let minors = a[Piece::Knight as usize] | a[Piece::Bishop as usize];
+    let rooks = a[Piece::Rook as usize];
+    let queens = a[Piece::Queen as usize];
+    let king = a[Piece::King as usize];
+    let nonking = pawns | minors | rooks | queens;
+    let defended = info.available_defended;
+    let checkers = b.checkers();
+    if !checkers.is_empty() {
+        let mut best = 0;
+        let k = b.king(us);
+        let single = checkers.len() == 1;
+        for target in checkers {
+            let Some(victim) = b.piece_on(target) else {
+                continue;
+            };
+            if victim == Piece::King {
+                continue;
+            }
+            let value = SEIRAWAN_VALUES[victim as usize];
+            // FIDE attack geometry, including pinned pieces, limits king
+            // captures. Vacating the king and checker exposes any x-rays.
+            if king.has(target) {
+                let occupied = b.occupied() & !k.bitboard() & !target.bitboard();
+                let enemy = b.colors(them);
+                let bishop_like = b.pieces(Piece::Bishop) | b.pieces(Piece::Queen);
+                let rook_like = b.pieces(Piece::Rook) | b.pieces(Piece::Queen);
+                let enemy_attack = (get_bishop_moves(target, occupied) & bishop_like)
+                    | (get_rook_moves(target, occupied) & rook_like)
+                    | (get_knight_moves(target) & b.pieces(Piece::Knight))
+                    | (get_pawn_attacks(target, us) & b.pieces(Piece::Pawn))
+                    | (get_king_moves(target) & b.pieces(Piece::King));
+                if (enemy_attack & enemy).is_empty() {
+                    best = best.max(value);
+                }
+            }
+            if !single || !nonking.has(target) {
+                continue;
+            }
+            let gain = if !defended.has(target) {
+                value
+            } else if pawns.has(target) {
+                (value - 100).max(0)
+            } else if minors.has(target) {
+                (value - 300).max(0)
+            } else if rooks.has(target) {
+                (value - 500).max(0)
+            } else {
+                (value - 900).max(0)
+            };
+            best = best.max(gain);
+        }
+        return best / 2;
+    }
+    let attacked = nonking | king;
+    let loose = attacked & !defended & b.colors(them);
+    let enemy_queens = b.colored_pieces(them, Piece::Queen);
+    let enemy_rooks = b.colored_pieces(them, Piece::Rook);
+    let enemy_minors =
+        b.colored_pieces(them, Piece::Knight) | b.colored_pieces(them, Piece::Bishop);
+    // Ordered maxima are exact for Seirawan's 1/3/3/5/9 point scale and
+    // the one fixed-board exchange estimate. No count/stack of targets.
+    if !(loose & enemy_queens).is_empty() {
+        450
+    } else if !(defended & pawns & enemy_queens).is_empty() {
+        400
+    } else if !(defended & minors & enemy_queens).is_empty() {
+        300
+    } else if !(loose & enemy_rooks).is_empty() {
+        250
+    } else if !(defended & ((rooks & enemy_queens) | (pawns & enemy_rooks))).is_empty() {
+        200
+    } else if !(loose & enemy_minors).is_empty() {
+        150
+    } else if !(defended & ((minors & enemy_rooks) | (pawns & enemy_minors))).is_empty() {
+        100
+    } else if !(loose & b.colored_pieces(them, Piece::Pawn)).is_empty() {
+        50
+    } else {
+        0
+    }
+}
+
 pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
     seirawan_terms_with_pawns(b, c, PawnFacts::new(b))
 }
@@ -1264,6 +1373,15 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
         king_safety: king_position(b, &info, c, passers, other_passers)
             - king_position(b, &info, !c, other_passers, passers),
     };
+    #[cfg(feature = "available-force")]
+    {
+        let opportunity = available_force(b, &info);
+        terms.force += if c == b.side_to_move() {
+            opportunity
+        } else {
+            -opportunity
+        };
+    }
     #[cfg(feature = "kbn-corner-experiment")]
     {
         let context = crate::endgame::EndgameContext::new(b);
@@ -1287,6 +1405,29 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
 #[cfg(test)]
 mod source_tests {
     use super::*;
+    #[cfg(feature = "available-force")]
+    #[test]
+    fn available_force_matches_independent_static_children() {
+        let rows = include_str!("../tests/available-force-children.tsv");
+        let mut checked = 0;
+        let mut n = 0;
+        for row in rows.lines() {
+            let (fen, delta) = row.split_once('\t').unwrap();
+            let b: Board = fen.parse().unwrap();
+            let expected: i32 = delta.parse().unwrap();
+            let side = b.side_to_move();
+            let info = PositionInfo::new(&b);
+            assert_eq!(
+                available_force(&b, &info) * if side == Color::White { 1 } else { -1 },
+                expected,
+                "{fen}"
+            );
+            checked += usize::from(!b.checkers().is_empty());
+            n += 1;
+        }
+        assert!(n > 5000 && checked > 100);
+    }
+
     #[cfg(feature = "promotion-route-experiment")]
     #[test]
     fn promotion_routes_guard_phase_and_intervention() {
@@ -1390,18 +1531,27 @@ mod source_tests {
     #[test]
     fn cached_pawn_facts_preserve_frozen_scores() {
         let mut cache = PawnCache::default();
-        for (((line, frozen), space), time) in include_str!("../tests/reference.tsv")
+        for ((((line, frozen), space), time), delta) in include_str!("../tests/reference.tsv")
             .lines()
             .zip(include_str!("../tests/source-aligned.tsv").lines())
             .zip(include_str!("../tests/source-aligned-space-v013.tsv").lines())
             .zip(include_str!("../tests/source-aligned-time-v014.tsv").lines())
+            .zip(include_str!("../tests/available-force-reference.tsv").lines())
         {
             let board: Board = line.split('\t').next().unwrap().parse().unwrap();
             let expected: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
             let actual = seirawan_terms_with_pawns(&board, Color::White, cache.get(&board));
             assert_eq!(
                 [actual.force, actual.pawn_structure],
-                [expected[0], expected[3]],
+                [
+                    expected[0]
+                        + if cfg!(feature = "available-force") {
+                            delta.parse::<i32>().unwrap()
+                        } else {
+                            0
+                        },
+                    expected[3]
+                ],
                 "{board}"
             );
             // Frozen data is the v0.19 baseline. Check exact baseline plus
@@ -1820,6 +1970,10 @@ mod profile_benchmark {
         run("attack preprocessing", &|i| {
             let t = black_box(PositionInfo::new(&boards[i]));
             pop(t.all[0]) + pop(t.all[1])
+        });
+        #[cfg(feature = "available-force")]
+        run("available force", &|i| {
+            available_force(&boards[i], &info[i])
         });
         run("material + phase", &|i| {
             let b = &boards[i];

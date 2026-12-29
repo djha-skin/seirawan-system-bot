@@ -27,9 +27,18 @@ fn python_reference_positions() {
         assert_eq!(actual, expected, "{}: terms", parts[0]);
         let aligned_white = eval::seirawan_terms(&b, Color::White).values();
         let expected_aligned: Vec<i32> = frozen.split(',').map(|n| n.parse().unwrap()).collect();
+        #[cfg(feature = "available-force")]
+        let force_delta: i32 = include_str!("available-force-reference.tsv")
+            .lines()
+            .nth(n)
+            .unwrap()
+            .parse()
+            .unwrap();
+        #[cfg(not(feature = "available-force"))]
+        let force_delta = 0;
         assert_eq!(
             [aligned_white[0], aligned_white[3]],
-            [expected_aligned[0], expected_aligned[3]],
+            [expected_aligned[0] + force_delta, expected_aligned[3]],
             "{}: frozen force and pawn scores",
             parts[0]
         );
