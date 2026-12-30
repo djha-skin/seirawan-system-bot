@@ -1,0 +1,34 @@
+{
+  "n": 72,
+  "meaningful": 48,
+  "median_depth": {
+    "incumbent": 8.5,
+    "candidate": 8.0
+  },
+  "mean_depth": {
+    "incumbent": 9.083333333333334,
+    "candidate": 9.208333333333334
+  },
+  "gained": 12,
+  "lost": 4,
+  "accuracy": {
+    "incumbent": 92.1200603971531,
+    "candidate": 92.28813182045234
+  },
+  "CPL": {
+    "incumbent": 24.666666666666668,
+    "candidate": 24.166666666666668
+  },
+  "nodes_per_s": {
+    "incumbent": 616991.8657146277,
+    "candidate": 644565.5062429126
+  },
+  "mate_transitions": {
+    "incumbent": 0,
+    "candidate": 0
+  },
+  "sha": {
+    "incumbent": "66e5a071b2e0c40d91a8cd4fd1a9f31866ffab4bdaf26301e7826b80401aa561",
+    "candidate": "57fa9fe46380a2dcd1ecfc2151387aea7d8f99cde922b84e72b5db898d6c2084"
+  }
+}
