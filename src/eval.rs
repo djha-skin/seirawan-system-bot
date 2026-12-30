@@ -513,14 +513,54 @@ impl MaterialFacts {
         }
     }
 }
+/// Pawn, knight and king geometry is occupancy-independent. For an
+/// unpinned piece, its exact count in the enemy half is a table lookup.
+#[cfg(feature = "profile-static-space")]
+const fn static_space_counts() -> [[[u8; 64]; 6]; 2] {
+    let mut table = [[[0u8; 64]; 6]; 2];
+    let mut c = 0;
+    while c < 2 {
+        let color = if c == 0 { Color::White } else { Color::Black };
+        let half = if c == 0 {
+            0xffffffff00000000u64
+        } else {
+            0x00000000ffffffffu64
+        };
+        let mut i = 0;
+        while i < 64 {
+            let square = Square::index_const(i);
+            table[c][Piece::Pawn as usize][i] =
+                (get_pawn_attacks(square, color).0 & half).count_ones() as u8;
+            table[c][Piece::Knight as usize][i] =
+                (get_knight_moves(square).0 & half).count_ones() as u8;
+            table[c][Piece::King as usize][i] =
+                (get_king_moves(square).0 & half).count_ones() as u8;
+            i += 1;
+        }
+        c += 1;
+    }
+    table
+}
+#[cfg(feature = "profile-static-space")]
+const STATIC_SPACE_COUNTS: [[[u8; 64]; 6]; 2] = static_space_counts();
 struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
     all: [BitBoard; 2],
-    #[cfg(feature = "available-force")]
+    #[cfg(all(
+        feature = "available-force",
+        any(test, not(feature = "profile-reserve-masks"))
+    ))]
     available_attacks: [BitBoard; 6], // pin-compatible reach, side to move
-    #[cfg(feature = "available-force")]
+    #[cfg(all(
+        feature = "available-force",
+        any(test, not(feature = "profile-reserve-masks"))
+    ))]
     available_defended: BitBoard, // pin-compatible enemy protection
+    #[cfg(feature = "profile-reserve-masks")]
+    reserve_reach: BitBoard,
+    #[cfg(feature = "profile-reserve-masks")]
+    reserve_pawn_reach: BitBoard,
     pawn_attacks: [BitBoard; 2],
     space: [i32; 2],
     pinned: [BitBoard; 2],
@@ -540,10 +580,20 @@ impl PositionInfo {
             attacks: [BitBoard::EMPTY; 64],
             values: [0; 64],
             all: [BitBoard::EMPTY; 2],
-            #[cfg(feature = "available-force")]
+            #[cfg(all(
+                feature = "available-force",
+                any(test, not(feature = "profile-reserve-masks"))
+            ))]
             available_attacks: [BitBoard::EMPTY; 6],
-            #[cfg(feature = "available-force")]
+            #[cfg(all(
+                feature = "available-force",
+                any(test, not(feature = "profile-reserve-masks"))
+            ))]
             available_defended: BitBoard::EMPTY,
+            #[cfg(feature = "profile-reserve-masks")]
+            reserve_reach: BitBoard::EMPTY,
+            #[cfg(feature = "profile-reserve-masks")]
+            reserve_pawn_reach: BitBoard::EMPTY,
             pawn_attacks: pawn_facts.attacks,
             space: [0; 2],
             pinned: [
@@ -585,12 +635,32 @@ impl PositionInfo {
                     }
                     let reach = a | s.bitboard();
                     let usable = space_reach(b, c, info.pinned[c as usize], s, a);
-                    info.space[c as usize] += pop(usable & enemy_half(c));
-                    #[cfg(feature = "available-force")]
+                    #[cfg(feature = "profile-static-space")]
+                    let space = if matches!(piece, Piece::Pawn | Piece::Knight | Piece::King)
+                        && !info.pinned[c as usize].has(s)
+                    {
+                        STATIC_SPACE_COUNTS[c as usize][piece as usize][s as usize] as i32
+                    } else {
+                        pop(usable & enemy_half(c))
+                    };
+                    #[cfg(not(feature = "profile-static-space"))]
+                    let space = pop(usable & enemy_half(c));
+                    info.space[c as usize] += space;
+                    #[cfg(all(
+                        feature = "available-force",
+                        any(test, not(feature = "profile-reserve-masks"))
+                    ))]
                     if c == b.side_to_move() {
                         info.available_attacks[piece as usize] |= usable;
                     } else {
                         info.available_defended |= usable;
+                    }
+                    #[cfg(feature = "profile-reserve-masks")]
+                    if c == b.side_to_move() {
+                        info.reserve_reach |= usable;
+                        if piece == Piece::Pawn {
+                            info.reserve_pawn_reach |= usable;
+                        }
                     }
                     // King value is zero here (mate is scored by search).
                     info.king_force[c as usize][0] +=
@@ -1388,7 +1458,10 @@ pub fn promotion_route_deltas(b: &Board, c: Color) -> (i32, i32) {
 /// exclusive moves. No actual board move, SEE chain, or tactical search.
 /// While in check, consider only a capturable checking piece (single
 /// check for nonking captures); check is not immunity from exchange.
-#[cfg(feature = "available-force")]
+#[cfg(all(
+    feature = "available-force",
+    any(test, not(feature = "profile-reserve-masks"))
+))]
 #[inline]
 fn available_force(b: &Board, info: &PositionInfo) -> i32 {
     let us = b.side_to_move();
@@ -1613,6 +1686,9 @@ fn local_force_reserves(b: &Board, info: &PositionInfo) -> i32 {
     let us = b.side_to_move();
     let checkers = b.checkers();
     let targets = if checkers.is_empty() {
+        #[cfg(feature = "profile-reserve-masks")]
+        let reach = info.reserve_reach;
+        #[cfg(not(feature = "profile-reserve-masks"))]
         let reach = info
             .available_attacks
             .iter()
@@ -1625,6 +1701,10 @@ fn local_force_reserves(b: &Board, info: &PositionInfo) -> i32 {
     // Process high nominal material first. A local ledger can never earn
     // more than the starting victim plus a first-capture promotion bonus;
     // do not examine a target that cannot improve the current maximum.
+    #[cfg(feature = "profile-reserve-masks")]
+    let pawn_reach = info.reserve_pawn_reach;
+    #[cfg(not(feature = "profile-reserve-masks"))]
+    let pawn_reach = info.available_attacks[Piece::Pawn as usize];
     let mut gain = 0;
     let groups = [
         (b.pieces(Piece::Queen), 900),
@@ -1635,7 +1715,7 @@ fn local_force_reserves(b: &Board, info: &PositionInfo) -> i32 {
     for (pieces, value) in groups {
         for target in targets & pieces {
             let promotion = target.rank() as usize == if us == Color::White { 7 } else { 0 }
-                && info.available_attacks[Piece::Pawn as usize].has(target);
+                && pawn_reach.has(target);
             if gain >= value + if promotion { 800 } else { 0 } {
                 continue;
             }
@@ -1675,10 +1755,15 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
             - king_sector_advantage(b, &info, !c)
             + weak_target_force(b, &info, c)
             - weak_target_force(b, &info, !c),
-        time: round_ratio(
-            5 * (effective_development(b, &info, c) - effective_development(b, &info, !c)) * phase,
-            24,
-        ) + initiative
+        time: if cfg!(feature = "profile-static-space") && phase == 0 {
+            0
+        } else {
+            round_ratio(
+                5 * (effective_development(b, &info, c) - effective_development(b, &info, !c))
+                    * phase,
+                24,
+            )
+        } + initiative
             + free_pawn_race_scaled(b, c, passers, phase)
             - free_pawn_race_scaled(b, !c, other_passers, phase),
         space: round_ratio(100 * (space - other_space), space + other_space + 12)
@@ -1747,6 +1832,44 @@ mod source_tests {
         assert!(n > 5000 && checked > 100);
     }
 
+    #[cfg(feature = "profile-static-space")]
+    #[test]
+    fn static_space_table_agrees_with_geometry() {
+        for c in [Color::White, Color::Black] {
+            for i in 0..64 {
+                let s = Square::index_const(i);
+                for (piece, a) in [
+                    (Piece::Pawn, get_pawn_attacks(s, c)),
+                    (Piece::Knight, get_knight_moves(s)),
+                    (Piece::King, get_king_moves(s)),
+                ] {
+                    assert_eq!(
+                        STATIC_SPACE_COUNTS[c as usize][piece as usize][i] as i32,
+                        pop(a & enemy_half(c))
+                    );
+                }
+            }
+        }
+    }
+    #[cfg(feature = "profile-reserve-masks")]
+    #[test]
+    fn reserve_reach_matches_previous_shared_masks() {
+        for row in include_str!("../tests/local-force-reserves-children.tsv").lines() {
+            let b: Board = row.split_once('\t').unwrap().0.parse().unwrap();
+            let info = PositionInfo::new(&b);
+            assert_eq!(
+                info.reserve_reach,
+                info.available_attacks
+                    .iter()
+                    .copied()
+                    .fold(BitBoard::EMPTY, |a, b| a | b)
+            );
+            assert_eq!(
+                info.reserve_pawn_reach,
+                info.available_attacks[Piece::Pawn as usize]
+            );
+        }
+    }
     #[cfg(feature = "profile-material-facts")]
     #[test]
     fn cached_material_facts_are_exact() {

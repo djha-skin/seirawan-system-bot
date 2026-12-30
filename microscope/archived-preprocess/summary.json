@@ -1,0 +1,26 @@
+{
+  "baseline": {
+    "median_search_wall": 18.567945300528663,
+    "median_child_cpu": 18.768701000000007,
+    "exact_roots_min": 24,
+    "sha256": "83f74fc64f86bb8675e33cab3eeb7dc103cb0d792b32f75ea76cb89b03cf984f"
+  },
+  "space": {
+    "median_search_wall": 18.25033851704211,
+    "median_child_cpu": 18.452631499999995,
+    "exact_roots_min": 24,
+    "sha256": "2aa9bf8214edae2a8635bc1e09b1bbeb176cc1a9965df7813d2533ab7a21b027"
+  },
+  "masks": {
+    "median_search_wall": 18.48491117800586,
+    "median_child_cpu": 18.72534400000002,
+    "exact_roots_min": 24,
+    "sha256": "937a385f3d3c25a221d3661d418d651ec318039c665482be82c4d853f5983ee2"
+  },
+  "both": {
+    "median_search_wall": 18.283008322978276,
+    "median_child_cpu": 18.489996499999975,
+    "exact_roots_min": 24,
+    "sha256": "1f177a787f75712bd82d391cf044142a3b54859bdf5c31519a9521c3ea861dd6"
+  }
+}

@@ -37,6 +37,8 @@ profile-grouped-moves = ["staged-children-experiment"]
 profile-packed-order = []
 profile-material-facts = []
 profile-weak-fast = []
+profile-static-space = []
+profile-reserve-masks = ["local-force-reserves"]
 
 [dependencies]
 cozy-chess = "=0.3.4"
