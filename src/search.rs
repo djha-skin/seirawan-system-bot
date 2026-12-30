@@ -25,10 +25,34 @@ const CACHE_LIMIT: usize = 32768;
 #[cfg(feature = "fast-eval-cache-experiment")]
 const EVAL_MEMO_SIZE: usize = 1 << 15;
 #[cfg(feature = "fast-eval-cache-experiment")]
+#[cfg(not(feature = "profile-compact-memo"))]
+const EVAL_KEY_WORDS: usize = 9;
+#[cfg(feature = "profile-compact-memo")]
+const EVAL_KEY_WORDS: usize = 5;
+#[cfg(feature = "fast-eval-cache-experiment")]
 #[derive(Copy, Clone)]
 struct EvalMemoEntry {
-    key: [u64; 9],
+    key: [u64; EVAL_KEY_WORDS],
     value: i32,
+}
+/// Three exact piece-type bitplanes, one white-occupancy plane and side.
+/// Empty squares have code zero; the nonzero codes 1..6 are injective.
+#[cfg(feature = "profile-compact-memo")]
+#[inline]
+fn compact_eval_key(b: &Board) -> [u64; 5] {
+    let p = b.pieces(Piece::Pawn).0;
+    let n = b.pieces(Piece::Knight).0;
+    let bs = b.pieces(Piece::Bishop).0;
+    let r = b.pieces(Piece::Rook).0;
+    let q = b.pieces(Piece::Queen).0;
+    let k = b.pieces(Piece::King).0;
+    [
+        p | bs | q,
+        n | bs | k,
+        r | q | k,
+        b.colors(Color::White).0,
+        b.side_to_move() as u64,
+    ]
 }
 
 const Q_CAPTURE_PLIES: usize = 6;
@@ -94,11 +118,109 @@ pub struct SearchResult {
 }
 #[derive(Clone, Copy, Debug)]
 struct Stopped;
+// The same lexicographically ordered fields, optionally encoded in one
+// word. History is nonnegative and capped at 1,000,000 by QuietHistory::add;
+// legal capture/promotion ordering value is 0..9800, killers 0..2, UCI
+// lex key < 2^19. The packed word preserves every tuple comparison.
+#[cfg(not(feature = "profile-packed-order"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OrderKey((bool, bool, bool, i32, i32, i32, u32));
+#[cfg(feature = "profile-packed-order")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OrderKey(u64);
+impl OrderKey {
+    #[inline]
+    fn new(
+        prefer: bool,
+        checking: bool,
+        tactical: bool,
+        val: i32,
+        killer: i32,
+        history: i32,
+        lex: u32,
+    ) -> Self {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            debug_assert!((0..16384).contains(&val));
+            debug_assert!((0..=2).contains(&killer));
+            debug_assert!((0..=1000000).contains(&history));
+            debug_assert!(lex < 1 << 19);
+            Self(
+                ((prefer as u64) << 57)
+                    | ((checking as u64) << 56)
+                    | ((tactical as u64) << 55)
+                    | ((val as u64) << 41)
+                    | ((killer as u64) << 39)
+                    | ((history as u64) << 19)
+                    | lex as u64,
+            )
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            Self((prefer, checking, tactical, val, killer, history, lex))
+        }
+    }
+    #[inline]
+    fn preferred(self) -> bool {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            self.0 & (1 << 57) != 0
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            self.0 .0
+        }
+    }
+    #[inline]
+    fn checking(self) -> bool {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            self.0 & (1 << 56) != 0
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            self.0 .1
+        }
+    }
+    #[inline]
+    fn tactical(self) -> bool {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            self.0 & (1 << 55) != 0
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            self.0 .2
+        }
+    }
+    #[inline]
+    fn killer(self) -> i32 {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            ((self.0 >> 39) & 3) as i32
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            self.0 .4
+        }
+    }
+    #[inline]
+    fn history(self) -> i32 {
+        #[cfg(feature = "profile-packed-order")]
+        {
+            ((self.0 >> 19) & 0xfffff) as i32
+        }
+        #[cfg(not(feature = "profile-packed-order"))]
+        {
+            self.0 .5
+        }
+    }
+}
 struct Candidate {
     mv: Move,
     #[cfg(not(feature = "staged-children-experiment"))]
     child: Board,
-    key: (bool, bool, bool, i32, i32, i32, u32),
+    key: OrderKey,
     capture: bool,
 }
 
@@ -136,7 +258,7 @@ impl MovePicker {
     fn staged(mut v: Vec<Candidate>) -> Self {
         let mut prefix = 0;
         for i in 0..v.len() {
-            if v[i].key.0 || v[i].key.2 {
+            if v[i].key.preferred() || v[i].key.tactical() {
                 v.swap(prefix, i);
                 prefix += 1;
             }
@@ -254,6 +376,94 @@ fn check_without_child(b: &Board, mv: Move) -> (bool, bool) {
     (false, false)
 }
 
+#[cfg(feature = "profile-grouped-moves")]
+struct MoveGeometry {
+    side: Color,
+    king: cozy_chess::Square,
+    own: cozy_chess::BitBoard,
+    enemy: cozy_chess::BitBoard,
+    occupied: cozy_chess::BitBoard,
+    diag: cozy_chess::BitBoard,
+    orth: cozy_chess::BitBoard,
+    bishops: cozy_chess::BitBoard,
+    rooks: cozy_chess::BitBoard,
+}
+#[cfg(feature = "profile-grouped-moves")]
+impl MoveGeometry {
+    #[inline]
+    fn new(b: &Board) -> Self {
+        let side = b.side_to_move();
+        let king = b.king(!side);
+        let queens = b.pieces(Piece::Queen);
+        Self {
+            side,
+            king,
+            own: b.colors(side),
+            enemy: b.colors(!side),
+            occupied: b.occupied(),
+            diag: get_bishop_rays(king),
+            orth: get_rook_rays(king),
+            bishops: b.pieces(Piece::Bishop) | queens,
+            rooks: b.pieces(Piece::Rook) | queens,
+        }
+    }
+    #[inline]
+    fn capture(&self, b: &Board, mv: Move, moving: Piece) -> Option<Piece> {
+        if self.enemy.has(mv.to) {
+            return b.piece_on(mv.to);
+        }
+        if moving == Piece::Pawn && mv.from.file() != mv.to.file() && !self.occupied.has(mv.to) {
+            return Some(Piece::Pawn);
+        }
+        None
+    }
+    #[inline]
+    fn checking(
+        &self,
+        b: &Board,
+        mv: Move,
+        moving: Piece,
+        from_diag: bool,
+        from_orth: bool,
+    ) -> (bool, bool) {
+        if (moving == Piece::King && self.own.has(mv.to))
+            || (moving == Piece::Pawn
+                && mv.from.file() != mv.to.file()
+                && !self.occupied.has(mv.to))
+        {
+            let mut child = b.clone();
+            child.play_unchecked(mv);
+            return (!child.checkers().is_empty(), true);
+        }
+        let piece = mv.promotion.unwrap_or(moving);
+        if (piece == Piece::Pawn && get_pawn_attacks(mv.to, self.side).has(self.king))
+            || (piece == Piece::Knight && get_knight_moves(mv.to).has(self.king))
+            || (piece == Piece::King && get_king_moves(mv.to).has(self.king))
+        {
+            return (true, false);
+        }
+        let direct_diag = matches!(piece, Piece::Bishop | Piece::Queen) && self.diag.has(mv.to);
+        let direct_orth = matches!(piece, Piece::Rook | Piece::Queen) && self.orth.has(mv.to);
+        if !(direct_diag || direct_orth || from_diag || from_orth) {
+            return (false, false);
+        }
+        let occ = (self.occupied & !mv.from.bitboard()) | mv.to.bitboard();
+        let own = self.own & !mv.from.bitboard();
+        if direct_diag || from_diag {
+            let attacks = get_bishop_moves(self.king, occ);
+            if (direct_diag && attacks.has(mv.to)) || !(attacks & own & self.bishops).is_empty() {
+                return (true, false);
+            }
+        }
+        if direct_orth || from_orth {
+            let attacks = get_rook_moves(self.king, occ);
+            if (direct_orth && attacks.has(mv.to)) || !(attacks & own & self.rooks).is_empty() {
+                return (true, false);
+            }
+        }
+        (false, false)
+    }
+}
 // Intersect grouped legal destinations before expanding them into individual
 // moves. Captures and quiet promotions remain; EP and check evasions are
 // handled explicitly. No rule, ordering key, or terminal test is changed.
@@ -314,9 +524,17 @@ pub fn uci_move(b: &Board, m: Move) -> String {
 // UCI lexical tie-breaker (file, rank, file, rank, promotion), matching Python.
 #[inline]
 fn move_lex_key(b: &Board, m: Move) -> u32 {
+    move_lex_key_known(
+        m,
+        b.piece_on(m.from).expect("legal move"),
+        b.colors(b.side_to_move()),
+    )
+}
+#[inline]
+fn move_lex_key_known(m: Move, moving: Piece, own: cozy_chess::BitBoard) -> u32 {
     let from = m.from;
     let mut to = m.to;
-    if b.piece_on(from) == Some(Piece::King) && b.colors(b.side_to_move()).has(to) {
+    if moving == Piece::King && own.has(to) {
         to = cozy_chess::Square::index_const(
             (from.rank() as usize) * 8
                 + if to.file() as usize > from.file() as usize {
@@ -685,6 +903,9 @@ impl Search {
         if !self.cache {
             return evaluate(b, self.mode);
         }
+        #[cfg(feature = "profile-compact-memo")]
+        let key = compact_eval_key(b);
+        #[cfg(not(feature = "profile-compact-memo"))]
         let key = [
             b.pieces(Piece::Pawn).0,
             b.pieces(Piece::Knight).0,
@@ -702,9 +923,18 @@ impl Search {
                 self.eval_memo.resize(EVAL_MEMO_SIZE, None);
             }
             let slot = b.hash() as usize & (EVAL_MEMO_SIZE - 1);
-            if let Some(entry) = self.eval_memo[slot].filter(|e| e.key == key) {
+            #[cfg(feature = "profile-compact-memo")]
+            let hit = self.eval_memo[slot]
+                .as_ref()
+                .filter(|e| e.key == key)
+                .map(|e| e.value);
+            #[cfg(not(feature = "profile-compact-memo"))]
+            let hit = self.eval_memo[slot]
+                .filter(|e| e.key == key)
+                .map(|e| e.value);
+            if let Some(value) = hit {
                 self.eval_hits += 1;
-                return entry.value;
+                return value;
             }
             slot
         };
@@ -765,16 +995,27 @@ impl Search {
         };
         #[cfg(feature = "masked-qsearch-experiment")]
         let masks = (tactical_only && !checked).then(|| tactical_masks(b));
+        #[cfg(feature = "profile-grouped-moves")]
+        let geometry = MoveGeometry::new(b);
         b.generate_moves(|ms| {
             #[cfg(feature = "masked-qsearch-experiment")]
             let ms = match masks {
                 Some((enemy, pawn_extra)) => tactical_group(ms, enemy, pawn_extra),
                 None => ms,
             };
+            #[cfg(feature = "profile-grouped-moves")]
+            let (moving, from_diag, from_orth) = (
+                ms.piece,
+                geometry.diag.has(ms.from),
+                geometry.orth.has(ms.from),
+            );
             for mv in ms {
                 if except == Some(mv) {
                     continue;
                 }
+                #[cfg(feature = "profile-grouped-moves")]
+                let victim = geometry.capture(b, mv, moving);
+                #[cfg(not(feature = "profile-grouped-moves"))]
                 let victim = capture_piece(b, mv);
                 let capture = victim.is_some();
                 let promotion = mv.promotion.is_some();
@@ -793,6 +1034,10 @@ impl Search {
                 };
                 #[cfg(feature = "staged-children-experiment")]
                 let checking = {
+                    #[cfg(feature = "profile-grouped-moves")]
+                    let (checking, fallback) =
+                        geometry.checking(b, mv, moving, from_diag, from_orth);
+                    #[cfg(not(feature = "profile-grouped-moves"))]
                     let (checking, fallback) = check_without_child(b, mv);
                     if fallback {
                         self.check_fallbacks.set(self.check_fallbacks.get() + 1);
@@ -803,7 +1048,9 @@ impl Search {
                 let tactical = checking || capture || promotion;
                 let val = victim
                     .map(|p| {
-                        10 * VALUES[p as usize] - VALUES[b.piece_on(mv.from).unwrap() as usize]
+                        #[cfg(not(feature = "profile-grouped-moves"))]
+                        let moving = b.piece_on(mv.from).unwrap();
+                        10 * VALUES[p as usize] - VALUES[moving as usize]
                     })
                     .unwrap_or(0)
                     + mv.promotion.map(|p| VALUES[p as usize]).unwrap_or(0);
@@ -821,18 +1068,22 @@ impl Search {
                 } else {
                     0
                 };
+                #[cfg(feature = "profile-grouped-moves")]
+                let lex = move_lex_key_known(mv, moving, geometry.own);
+                #[cfg(not(feature = "profile-grouped-moves"))]
+                let lex = move_lex_key(b, mv);
                 v.push(Candidate {
                     mv,
                     #[cfg(not(feature = "staged-children-experiment"))]
                     child,
-                    key: (
+                    key: OrderKey::new(
                         prefer == Some(mv),
                         checking,
                         tactical,
                         val,
                         killer,
                         history,
-                        move_lex_key(b, mv),
+                        lex,
                     ),
                     capture,
                 });
@@ -1198,9 +1449,9 @@ impl Search {
             if futile
                 && index > 0
                 && best_move.is_some()
-                && !m.key.2
-                && !m.key.0
-                && m.key.4 == 0
+                && !m.key.tactical()
+                && !m.key.preferred()
+                && m.key.killer() == 0
                 && !advanced_pawn
             {
                 self.futility_skipped += 1;
@@ -1225,16 +1476,16 @@ impl Search {
                 && original_alpha + 1 == beta
                 && alpha.abs() < MATE - 1000
                 && b.checkers().is_empty()
-                && !m.key.2
-                && !m.key.0
-                && m.key.4 == 0;
+                && !m.key.tactical()
+                && !m.key.preferred()
+                && m.key.killer() == 0;
             let score = if reduce {
                 self.lmr_tried += 1;
                 #[cfg(feature = "adaptive-lmr-experiment")]
                 let reduction = Self::adaptive_reduction(
                     depth,
                     index,
-                    m.key.5,
+                    m.key.history(),
                     cfg!(feature = "history-lmr-experiment"),
                 );
                 #[cfg(not(feature = "adaptive-lmr-experiment"))]
@@ -1334,7 +1585,7 @@ impl Search {
             // Capture-checks first; all legal checks, including quiet checks
             // and discovered checks; no nonchecking attacker move is proof.
             for m in self.ordered(b, None, 0, false) {
-                if !m.key.1 {
+                if !m.key.checking() {
                     continue;
                 }
                 let child = self.materialize(&m, b);
@@ -1966,12 +2217,15 @@ mod tests {
     fn bishop_knight_corner_does_not_override_terminal_rules() {
         use super::*;
         for (fen, expected) in [
-            ("k7/8/K1N5/8/8/B7/8/8 b - - 0 1", 0), // stalemate
+            ("k7/8/K1N5/8/8/B7/8/8 b - - 0 1", 0),       // stalemate
             ("7k/8/5BKN/8/8/8/8/8 b - - 100 50", -MATE), // checkmate before 50-move
             ("4k3/8/8/8/4K3/5N2/8/2B5 w - - 100 51", 0), // 50-move
         ] {
             let b: Board = fen.parse().unwrap();
-            assert_eq!(terminal(&b, &[], 0, b.generate_moves(|_| true)), Some(expected));
+            assert_eq!(
+                terminal(&b, &[], 0, b.generate_moves(|_| true)),
+                Some(expected)
+            );
         }
         let mut b: Board = "8/4Bk2/4N3/8/5K2/8/8/8 b - - 0 1".parse().unwrap();
         let cap = cozy_chess::util::parse_uci_move(&b, "f7e7").unwrap();
@@ -2231,7 +2485,7 @@ mod tests {
         }
         let slot = b.hash() as usize & (EVAL_MEMO_SIZE - 1);
         s.eval_memo[slot] = Some(EvalMemoEntry {
-            key: [0; 9],
+            key: [0; EVAL_KEY_WORDS],
             value: 987654,
         });
         assert_eq!(s.static_score(&b), evaluate(&b, Mode::Seirawan));
@@ -2303,6 +2557,80 @@ mod tests {
             .is_some_and(|m| b.is_legal(m) && m.promotion.is_none()));
     }
 
+    #[cfg(feature = "profile-compact-memo")]
+    #[test]
+    fn compact_eval_key_retains_all_piece_color_and_turn_bits() {
+        let mut b = Board::default();
+        for i in 0..5000 {
+            let k = compact_eval_key(&b);
+            for (code, piece) in [
+                Piece::Pawn,
+                Piece::Knight,
+                Piece::Bishop,
+                Piece::Rook,
+                Piece::Queen,
+                Piece::King,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let code = code + 1;
+                let mut reconstructed = u64::MAX;
+                for (j, &plane) in k[..3].iter().enumerate() {
+                    reconstructed &= if code & (1 << j) != 0 { plane } else { !plane };
+                }
+                assert_eq!(reconstructed, b.pieces(piece).0);
+            }
+            assert_eq!(k[3], b.colors(Color::White).0);
+            assert_eq!(k[4], b.side_to_move() as u64);
+            let moves = legal_moves(&b);
+            if moves.is_empty() {
+                b = Board::default();
+            } else {
+                b.play_unchecked(moves[(i * 37 + 11) % moves.len()]);
+            }
+        }
+    }
+    #[cfg(feature = "profile-packed-order")]
+    #[test]
+    fn packed_key_matches_lexical_tuple_order_and_decodes() {
+        let mut seed = 1234567u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut ref_keys = Vec::new();
+        for _ in 0..20000 {
+            let r = next();
+            let v = (
+                r & 1 != 0,
+                r & 2 != 0,
+                r & 4 != 0,
+                (next() % 9801) as i32,
+                (next() % 3) as i32,
+                (next() % 1000001) as i32,
+                (next() % (1 << 19)) as u32,
+            );
+            let k = OrderKey::new(v.0, v.1, v.2, v.3, v.4, v.5, v.6);
+            assert_eq!(
+                (
+                    k.preferred(),
+                    k.checking(),
+                    k.tactical(),
+                    k.killer(),
+                    k.history()
+                ),
+                (v.0, v.1, v.2, v.4, v.5)
+            );
+            ref_keys.push((v, k));
+        }
+        let mut packed = ref_keys.clone();
+        ref_keys.sort_unstable_by_key(|x| x.0);
+        packed.sort_unstable_by_key(|x| x.1);
+        assert!(ref_keys.iter().zip(packed.iter()).all(|(a, b)| a.0 == b.0));
+    }
     #[test]
     fn direct_check_classifier_matches_make_move_on_legal_moves() {
         let start_positions = [
@@ -2323,6 +2651,22 @@ mod tests {
                     let mut child = b.clone();
                     child.play_unchecked(m);
                     let (check, fallback) = check_without_child(&b, m);
+                    #[cfg(feature = "profile-grouped-moves")]
+                    {
+                        let g = MoveGeometry::new(&b);
+                        let p = b.piece_on(m.from).unwrap();
+                        assert_eq!(
+                            g.checking(&b, m, p, g.diag.has(m.from), g.orth.has(m.from)),
+                            (check, fallback),
+                            "{b} {m}"
+                        );
+                        assert_eq!(g.capture(&b, m, p), capture_piece(&b, m), "{b} {m}");
+                        assert_eq!(
+                            move_lex_key_known(m, p, g.own),
+                            move_lex_key(&b, m),
+                            "{b} {m}"
+                        );
+                    }
                     assert_eq!(check, !child.checkers().is_empty(), "{b} {m}");
                     examined += 1;
                     special += usize::from(fallback);

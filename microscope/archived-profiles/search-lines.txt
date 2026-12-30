@@ -1,0 +1,75 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cpu-clock:u'
+# Event count (approx.): 18502510250
+#
+# Overhead  Source:Line                       Symbol                                                                                                              IPC   [IPC Coverage]
+# ........  ................................  ..................................................................................................................  ....................
+#
+     5.68%  search.rs:705                     [.] seirawan_system::search::Search::static_score                                                                   -      -
+     4.86%  uint_macros.rs:85                 [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     2.15%  bit.rs:178                        [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     2.12%  eval.rs:0                         [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     1.55%  eval.rs:0                         [.] seirawan_system::eval::weak_target_force                                                                        -      -
+     1.30%  bit.rs:282                        [.] seirawan_system::eval::weak_target_force                                                                        -      -
+     1.28%  helpers.rs:0                      [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     1.28%  uint_macros.rs:85                 [.] seirawan_system::eval::king_position                                                                            -      -
+     1.17%  option.rs:2778                    [.] seirawan_system::tt::Table::probe                                                                               -      -
+     1.11%  uint_macros.rs:178                [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     1.09%  moves.rs:72                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     1.03%  helpers.rs:36                     [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     1.03%  uint_macros.rs:85                 [.] seirawan_system::eval::refined_pawns                                                                            -      -
+     0.98%  uint_macros.rs:85                 [.] seirawan_system::eval::free_pawn_race                                                                           -      -
+     0.90%  eval.rs:117                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.76%  bitboard.rs:505                   [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.73%  mod.rs:1921                       [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.73%  search.rs:413                     [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.73%  square.rs:111                     [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.73%  uint_macros.rs:85                 [.] seirawan_system::eval::effective_development                                                                    -      -
+     0.71%  search.rs:0                       [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.65%  eval.rs:590                       [.] seirawan_system::eval::weak_target_force                                                                        -      -
+     0.65%  sse2.rs:1615                      [.] seirawan_system::search::Search::negamax                                                                        -      -
+     0.62%  search.rs:778                     [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.60%  mod.rs:79                         [.] seirawan_system::search::Search::candidate_list                                                                 -      -
+     0.57%  mod.rs:1721                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.57%  option.rs:636                     [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.52%  cmp.rs:2010                       [.] core::slice::sort::shared::smallsort::small_sort_general                                                        -      -
+     0.52%  eval.rs:533                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.52%  iterator.rs:0                     [.] cozy_chess::board::Board::play_unchecked                                                                        -      -
+     0.52%  magic.rs:99                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.49%  bitboard.rs:421                   [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.49%  magic.rs:99                       [.] seirawan_system::search::Search::candidate_list                                                                 -      -
+     0.49%  mod.rs:552                        [.] core::slice::sort::shared::smallsort::small_sort_general                                                        -      -
+     0.43%  eval.rs:537                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.43%  helpers.rs:36                     [.] seirawan_system::eval::weak_target_force                                                                        -      -
+     0.43%  mod.rs:214                        [.] seirawan_system::search::Search::candidate_list                                                                 -      -
+     0.43%  mod.rs:930                        [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.43%  option.rs:2442                    [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.41%  accum.rs:55                       [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.41%  bit.rs:282                        [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.41%  bitboard.rs:421                   [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.41%  helpers.rs:0                      [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.41%  helpers.rs:36                     [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.41%  magic.rs:101                      [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.41%  tuple.rs:230                      [.] core::slice::sort::shared::smallsort::insertion_sort_shift_left                                                 -      -
+     0.38%  bit.rs:178                        [.] cozy_chess::board::Board::play_unchecked                                                                        -      -
+     0.38%  bitboard.rs:421                   [.] cozy_chess::board::Board::play_unchecked                                                                        -      -
+     0.38%  bitboard.rs:421                   [.] seirawan_system::search::capture_piece                                                                          -      -
+     0.38%  eval.rs:0                         [.] seirawan_system::eval::king_position                                                                            -      -
+     0.38%  eval.rs:1108                      [.] seirawan_system::eval::king_position                                                                            -      -
+     0.38%  helpers.rs:36                     [.] seirawan_system::search::Search::candidate_list                                                                 -      -
+     0.38%  moves.rs:34                       [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.38%  search.rs:0                       [.] seirawan_system::search::Search::negamax                                                                        -      -
+     0.38%  search.rs:768                     [.] seirawan_system::search::Search::candidate_list::{{closure}}                                                    -      -
+     0.35%  helpers.rs:0                      [.] seirawan_system::search::Search::candidate_list                                                                 -      -
+     0.35%  moves.rs:0                        [.] seirawan_system::eval::seirawan_terms_with_pawns                                                                -      -
+     0.35%  option.rs:1583                    [.] seirawan_system::search::Search::static_score                                                                   -      -
+     0.35%  search.rs:199                     [.] seirawan_system::search::Search::qsearch                                                                        -      -
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

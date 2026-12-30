@@ -1,0 +1,32 @@
+{
+  "baseline": {
+    "median_search_wall": 23.084680819971254,
+    "median_child_cpu": 23.314298000000008,
+    "exact_roots_min": 24,
+    "sha256": "263b95796876ea8b4a461f52619fc080821704e1a1855739b3e4048414740ec6"
+  },
+  "memo": {
+    "median_search_wall": 23.004564729431877,
+    "median_child_cpu": 23.205112499999984,
+    "exact_roots_min": 24,
+    "sha256": "c70934306aadc8742d0e1a85555315af91ba4f6bdeda23c727da83570e20b6af"
+  },
+  "grouped": {
+    "median_search_wall": 23.39848755551793,
+    "median_child_cpu": 23.584865500000006,
+    "exact_roots_min": 24,
+    "sha256": "36e35e8b9bca6554dab2d04ada19c0af6534bb1d6c05c98fb0cee1c90339b92f"
+  },
+  "packed": {
+    "median_search_wall": 23.0967819931102,
+    "median_child_cpu": 23.356921,
+    "exact_roots_min": 24,
+    "sha256": "0cd18a64c015883b851abbdb2f39988cccaee035dcf9f8eba1918c90fd0643c1"
+  },
+  "combined": {
+    "median_search_wall": 22.06718213003478,
+    "median_child_cpu": 22.289249999999996,
+    "exact_roots_min": 24,
+    "sha256": "b84697c5e049a7975fd1dd576adc50d6f38cc999def9b98355e30cdd4a0e4d1e"
+  }
+}
