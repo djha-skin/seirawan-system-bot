@@ -32,6 +32,72 @@ pub fn clock_budget_ms(
     }
     budget
 }
+/// Alternative clock-controller policies. Board evaluation and search rules
+/// are deliberately independent of the clock opponent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ClockPolicy {
+    #[default]
+    Legacy,
+    Current,
+    Surplus15,
+    Surplus12,
+    Surplus10,
+}
+impl ClockPolicy {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "legacy" => Self::Legacy,
+            "current" => Self::Current,
+            "surplus15" => Self::Surplus15,
+            "surplus12" => Self::Surplus12,
+            "surplus10" => Self::Surplus10,
+            _ => return None,
+        })
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Legacy => "legacy",
+            Self::Current => "current",
+            Self::Surplus15 => "surplus15",
+            Self::Surplus12 => "surplus12",
+            Self::Surplus10 => "surplus10",
+        }
+    }
+    fn surplus_half_life(self) -> Option<f64> {
+        match self {
+            Self::Legacy => None,
+            Self::Current => Some(20.0),
+            Self::Surplus15 => Some(15.0),
+            Self::Surplus12 => Some(12.0),
+            Self::Surplus10 => Some(10.0),
+        }
+    }
+    /// Recompute from the live clock each turn. Equal/behind clocks use
+    /// the slow 20-move fraction; only a positive surplus decays faster.
+    /// None retains the original scheduler (including missing opponent clocks).
+    pub fn budget(
+        self,
+        own_ms: Option<u64>,
+        opponent_ms: Option<u64>,
+        increment: u64,
+        cap: u64,
+    ) -> Option<u64> {
+        let own = own_ms?;
+        let opponent = opponent_ms?;
+        let half_life = self.surplus_half_life()?;
+        let shared = own.min(opponent);
+        let surplus = own.saturating_sub(opponent);
+        let fraction = |h: f64| 1.0 - 2.0_f64.powf(-1.0 / h);
+        let extra = (0.9 * (shared as f64 * fraction(20.0) + surplus as f64 * fraction(half_life)))
+            .floor() as u64;
+        Some(
+            increment
+                .saturating_add(extra)
+                .min(cap)
+                .min(own.saturating_sub(CLOCK_RESERVE_MS)),
+        )
+    }
+}
 /// Saved time is never borrowed from a future move. Keep at most ten percent
 /// of the game's initial clock (and at most 30 seconds) as explicit credit.
 #[derive(Default)]
@@ -181,6 +247,71 @@ impl<M: Copy + Eq> MoveStability<M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn two_clock_budget_matches_formula_and_bounds() {
+        let p = ClockPolicy::Surplus15;
+        assert_eq!(
+            p.budget(Some(209_920), Some(18_060), 3000, 60_000),
+            Some(11_351)
+        );
+        assert_eq!(p.budget(Some(100), Some(0), 3000, 60_000), Some(0));
+        assert_eq!(p.budget(Some(150), Some(0), 3000, 60_000), Some(30));
+        assert_eq!(p.budget(Some(300_000), Some(0), 3000, 1000), Some(1000));
+        assert_eq!(p.budget(None, Some(100), 0, 60_000), None);
+        assert_eq!(p.budget(Some(100), None, 0, 60_000), None);
+        assert_eq!(
+            ClockPolicy::Legacy.budget(Some(100_000), Some(0), 3000, 60_000),
+            None
+        );
+        for own in [0, 120, 121, 1000, 60_000, 300_000, 86_400_000, u64::MAX] {
+            for inc in [0, 1000, 3000, u64::MAX] {
+                let current = ClockPolicy::Current
+                    .budget(Some(own), Some(own), inc, 60_000)
+                    .unwrap();
+                let mut previous = current;
+                for policy in [
+                    ClockPolicy::Surplus15,
+                    ClockPolicy::Surplus12,
+                    ClockPolicy::Surplus10,
+                ] {
+                    assert_eq!(
+                        policy.budget(Some(own), Some(own), inc, 60_000),
+                        Some(current)
+                    );
+                    assert_eq!(
+                        policy.budget(Some(own), Some(u64::MAX), inc, 60_000),
+                        Some(current)
+                    );
+                    let ahead = policy.budget(Some(own), Some(0), inc, 60_000).unwrap();
+                    assert!(ahead >= previous);
+                    assert!(ahead <= 60_000 && ahead <= own.saturating_sub(CLOCK_RESERVE_MS));
+                    previous = ahead;
+                }
+            }
+        }
+    }
+    #[test]
+    fn two_clock_recomputed_budget_reserves_clock() {
+        for policy in [
+            ClockPolicy::Current,
+            ClockPolicy::Surplus15,
+            ClockPolicy::Surplus12,
+            ClockPolicy::Surplus10,
+        ] {
+            for initial in [1000u64, 60_000, 300_000] {
+                for inc in [0, 1000, 3000] {
+                    let mut own = initial;
+                    for _ in 0..1000 {
+                        let budget = policy
+                            .budget(Some(own), Some(own / 10), inc, 60_000)
+                            .unwrap();
+                        assert!(budget <= own.saturating_sub(CLOCK_RESERVE_MS));
+                        own = own - budget + inc;
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn decay_is_monotone_and_bounded() {
         for base in [60_000, 300_000, 600_000] {

@@ -3,8 +3,8 @@ use cozy_chess::{Board, Color, Move};
 use seirawan_system::{
     book::{Book, DeferredClock},
     clock::{
-        clock_budget_ms, AdaptivePlan, TimeBank, TimeReason, TimeTarget, DEFAULT_TIME_MS,
-        SEARCH_RESERVE_MS,
+        clock_budget_ms, AdaptivePlan, ClockPolicy, TimeBank, TimeReason, TimeTarget,
+        DEFAULT_TIME_MS, SEARCH_RESERVE_MS,
     },
     eval::{evaluate, legacy_terms, relative_terms, seirawan_terms, Mode},
     ponder::{predicted_reply, BranchResult, PonderJob},
@@ -350,6 +350,7 @@ fn main() {
     let mut opening_clock = DeferredClock::default();
     let game_clock = Arc::new(Mutex::new(GameClock::default()));
     let mut adaptive_enabled = false;
+    let mut clock_policy = ClockPolicy::default();
     let mut lmr = cfg!(feature = "lmr-experiment");
     let mut aspiration = cfg!(feature = "aspiration-experiment");
     let mut null_pruning = cfg!(feature = "null-pruning");
@@ -426,6 +427,7 @@ fn main() {
                 ));
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
                 emit("option name AdaptiveTime type check default false");
+                emit("option name ClockPolicy type combo default legacy var legacy var current var surplus15 var surplus12 var surplus10");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
                 emit("option name IncrementMs type spin default -1 min -1 max 3600000");
                 emit("uciok");
@@ -463,6 +465,14 @@ fn main() {
                             }
                             "Ponder" => {
                                 ponder_enabled = val == "true";
+                            }
+                            "ClockPolicy" => {
+                                if let Some(policy) = ClockPolicy::parse(&val) {
+                                    if clock_policy != policy {
+                                        game_clock.lock().unwrap().reset();
+                                        clock_policy = policy;
+                                    }
+                                }
                             }
                             "AdaptiveTime" => {
                                 if val == "true" || val == "false" {
@@ -751,7 +761,23 @@ fn main() {
                 let maxdepth = requested_depth
                     .map(|x| (x as usize).clamp(1, depth))
                     .unwrap_or(depth);
-                let ms = clock_budget_ms(base, increment, decay_move, remaining, cap, explicit);
+                let opponent_remaining = value(&t, if prefix == "w" { "btime" } else { "wtime" });
+                let two_clock = if timed_game && explicit.is_none() {
+                    clock_policy.budget(remaining, opponent_remaining, increment, cap)
+                } else {
+                    None
+                };
+                let ms = two_clock.unwrap_or_else(|| {
+                    clock_budget_ms(base, increment, decay_move, remaining, cap, explicit)
+                });
+                if two_clock.is_some() {
+                    emit(&format!(
+                        "info string clock policy {} own {} ms opponent {} ms",
+                        clock_policy.name(),
+                        remaining.unwrap(),
+                        opponent_remaining.unwrap()
+                    ));
+                }
                 let handoff_ms = ponder_hit.map_or(0, |t| t.elapsed().as_millis() as u64);
                 let time = if (nodes.is_some() || requested_depth.is_some())
                     && explicit.is_none()

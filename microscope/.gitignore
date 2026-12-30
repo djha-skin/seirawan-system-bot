@@ -10,3 +10,6 @@
 /preprocess/
 /weak-areas/
 /weak-areas-depth/
+/two-clock/*
+!/two-clock/*.py
+!/two-clock/*.sh
