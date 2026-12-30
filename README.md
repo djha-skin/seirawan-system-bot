@@ -1100,3 +1100,24 @@ not included. All other positional terms, search settings and terminal
 rules remain unchanged. See [the formula and static validation](docs/available-force-v022.md),
 [paired depth and accuracy gate](docs/v022-release-gate.md), and
 [expanded optional opening book](docs/opening-repertoire.md).
+
+
+## v0.23.0: concentrated and reserve Force
+
+The static evaluator now permits cheap exchanges to account for local
+concentration and latent supporting pieces revealed as exchanges proceed.
+The calculation is a square-local ledger, not a game-tree search, and
+changes only the available-Force interpretation of the five principles.
+The six exact profile optimizations improve search and evaluator throughput
+without changing fixed-depth scores, choices, PVs or node counts relative
+to the unoptimized reserve-Force logic. The expanded opening repertoire
+is preserved and still defaults off.
+
+The optional UCI `ClockPolicy` setting offers `legacy`, `current`,
+`surplus15`, `surplus12`, and `surplus10`. These affect the search
+controller only, never the evaluator's board-tempi Time principle.
+The alternative geometric policies recompute from the current clock,
+and the surplus variants allocate a faster geometric decay to time
+ahead of the opponent. Fixed depth/nodes and explicit movetime retain
+their original semantics and the low-clock reserve is unchanged.
+See [clock-policy validation](docs/v023-two-clock-screen.md).
