@@ -14,3 +14,5 @@ Exact same v0.23 reserve-Force search and evaluator; only the ordinary UCI clock
 |5+3|Surplus15|10.250|96.49%|3.677|
 
 In 5+3 ahead, mean seconds 3.392→4.082; behind 3.407→2.248, same accuracy within each stratum. At 1+1 ahead 1.250→1.565 and median 8.5→9; behind 1.367→0.980 with modest accuracy reduction on just seven meaningful roots. No clear accuracy gain from surplus over current-only at these snapshots. Full-game test needed to measure cumulative budgeting. Frozen 6 pairs, identical source binary, legacy vs surplus15; one third equal, other two thirds asymmetric 4:1 with color swap. No deploy.
+
+First 12 clock-only games: 3 wins, 4 draws, 4 losses, one 200-ply cap (5/11=45.45% normally finished), no flags/errors; median depth 9 both. Mean seconds 1.22 legacy vs 1.41 surplus15; median remaining-time observation 34.72 vs 21.16 seconds (all moves, mixed clocks). The modest one-game deficit does not establish a strength loss or gain. Freeze a disjoint second 6 pairs before play and use the same binary/options exactly; no default selection yet.

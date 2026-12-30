@@ -2,7 +2,7 @@
 import json,sys,pathlib,hashlib,time,os,statistics as st,collections
 import chess,chess.engine
 R=pathlib.Path.cwd();D=R/'microscope/two-clock'; A=R.parent/'seirawan-system-accuracy'
-mode=sys.argv[1];assert mode in ('clock','release')
+mode=sys.argv[1];assert mode in ('clock','clock2','release')
 manifest_path=D/f'{mode}-openings.json'
 def sha(p):return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 def atomic(p,data):
@@ -21,7 +21,8 @@ if sys.argv[2]=='freeze':
     ids=set();boards=set();ecos=set()
     F=R.parent/'seirawan-system-factorial-combo/factorial-results'
     files=[A/'fixtures/standing-152.json',A/'results/historical-corpus/historical-corpus-spot120.json',R.parent/'seirawan-system-weight-grid/fixtures/train.json',R.parent/'seirawan-system-weight-grid/fixtures/test.json',A/'fixtures/static-force-availability/validation-fixtures.json',R.parent/'seirawan-system-release-v022/release-profiles/duel/openings.json',*F.glob('*duel-openings.json'),*R.glob('microscope/*holdout*.json'),*R.glob('microscope/*validation*.json')]
-    if mode=='release':files.append(D/'clock-openings.json')
+    if mode in ('clock2','release'):files.append(D/'clock-openings.json')
+    if mode=='release':files.append(D/'clock2-openings.json')
     for f in files:
         if f.exists():collect(json.loads(f.read_text()),ids,boards)
     pairs=[];seed='v023-two-clock-'+mode+'-20261229'
