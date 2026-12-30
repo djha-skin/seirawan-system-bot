@@ -1,0 +1,124 @@
+{
+  "all": {
+    "n": 36,
+    "meaningful": 21,
+    "policies": {
+      "legacy": {
+        "median_depth": 8.0,
+        "mean_depth": 8.916666666666666,
+        "mean_seconds": 1.2893937103338733,
+        "accuracy": 87.08103688772452,
+        "cpl": 42.57142857142857,
+        "flag_risk": 0
+      },
+      "current": {
+        "median_depth": 8.0,
+        "mean_depth": 9,
+        "mean_seconds": 1.2362241425806941,
+        "accuracy": 86.6439712584051,
+        "cpl": 44.04761904761905,
+        "flag_risk": 0
+      },
+      "surplus15": {
+        "median_depth": 8.0,
+        "mean_depth": 8.972222222222221,
+        "mean_seconds": 1.2834971219441893,
+        "accuracy": 86.6439712584051,
+        "cpl": 44.04761904761905,
+        "flag_risk": 0
+      }
+    }
+  },
+  "scenarios": {
+    "ahead": {
+      "n": 12,
+      "meaningful": 6,
+      "policies": {
+        "legacy": {
+          "median_depth": 8.5,
+          "mean_depth": 8.75,
+          "mean_seconds": 1.2500092969154746,
+          "accuracy": 93.43806059469966,
+          "cpl": 23.5,
+          "flag_risk": 0
+        },
+        "current": {
+          "median_depth": 9.0,
+          "mean_depth": 9.083333333333334,
+          "mean_seconds": 1.4234599818325175,
+          "accuracy": 93.43806059469966,
+          "cpl": 23.5,
+          "flag_risk": 0
+        },
+        "surplus15": {
+          "median_depth": 9.0,
+          "mean_depth": 9.083333333333334,
+          "mean_seconds": 1.5651085822440411,
+          "accuracy": 93.43806059469966,
+          "cpl": 23.5,
+          "flag_risk": 0
+        }
+      }
+    },
+    "equal": {
+      "n": 12,
+      "meaningful": 8,
+      "policies": {
+        "legacy": {
+          "median_depth": 8.0,
+          "mean_depth": 9,
+          "mean_seconds": 1.2515728996683417,
+          "accuracy": 87.29750421265013,
+          "cpl": 46.625,
+          "flag_risk": 0
+        },
+        "current": {
+          "median_depth": 8.0,
+          "mean_depth": 9.166666666666666,
+          "mean_seconds": 1.293083827496351,
+          "accuracy": 87.29750421265013,
+          "cpl": 46.625,
+          "flag_risk": 0
+        },
+        "surplus15": {
+          "median_depth": 8.0,
+          "mean_depth": 9.083333333333334,
+          "mean_seconds": 1.3052184028347256,
+          "accuracy": 87.29750421265013,
+          "cpl": 46.625,
+          "flag_risk": 0
+        }
+      }
+    },
+    "behind": {
+      "n": 12,
+      "meaningful": 7,
+      "policies": {
+        "legacy": {
+          "median_depth": 8.5,
+          "mean_depth": 9,
+          "mean_seconds": 1.366598934417804,
+          "accuracy": 81.38476819611658,
+          "cpl": 54.285714285714285,
+          "flag_risk": 0
+        },
+        "current": {
+          "median_depth": 8.0,
+          "mean_depth": 8.75,
+          "mean_seconds": 0.9921286184132138,
+          "accuracy": 80.0735713081583,
+          "cpl": 58.714285714285715,
+          "flag_risk": 0
+        },
+        "surplus15": {
+          "median_depth": 8.0,
+          "mean_depth": 8.75,
+          "mean_seconds": 0.9801643807538009,
+          "accuracy": 80.0735713081583,
+          "cpl": 58.714285714285715,
+          "flag_risk": 0
+        }
+      }
+    }
+  }
+}
