@@ -37,6 +37,7 @@ profile-grouped-moves = ["staged-children-experiment"]
 profile-packed-order = []
 profile-material-facts = []
 profile-weak-fast = []
+profile-weak-areas = []
 profile-static-space = []
 profile-reserve-masks = ["local-force-reserves"]
 

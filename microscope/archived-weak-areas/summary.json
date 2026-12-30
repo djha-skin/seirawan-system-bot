@@ -1,0 +1,14 @@
+{
+  "baseline": {
+    "median_search_wall": 19.398314436912187,
+    "median_child_cpu": 19.56168749999999,
+    "exact_roots_min": 24,
+    "sha256": "2aa9bf8214edae2a8635bc1e09b1bbeb176cc1a9965df7813d2533ab7a21b027"
+  },
+  "areas": {
+    "median_search_wall": 18.971749539516168,
+    "median_child_cpu": 19.180648000000005,
+    "exact_roots_min": 24,
+    "sha256": "57fa9fe46380a2dcd1ecfc2151387aea7d8f99cde922b84e72b5db898d6c2084"
+  }
+}

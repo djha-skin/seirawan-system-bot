@@ -543,9 +543,23 @@ const fn static_space_counts() -> [[[u8; 64]; 6]; 2] {
 }
 #[cfg(feature = "profile-static-space")]
 const STATIC_SPACE_COUNTS: [[[u8; 64]; 6]; 2] = static_space_counts();
+/// The 3x3 neighbourhood relation is symmetric: instead of scanning
+/// pieces separately for every weak pawn, dilate each existing reach
+/// mask once and intersect it with the weak target squares.
+#[cfg(feature = "profile-weak-areas")]
+#[inline]
+fn king_dilate(reach: BitBoard) -> BitBoard {
+    let horizontal = reach.0
+        | ((reach.0 & !0x8080808080808080u64) << 1)
+        | ((reach.0 & !0x0101010101010101u64) >> 1);
+    BitBoard(horizontal | (horizontal << 8) | (horizontal >> 8))
+}
 struct PositionInfo {
     attacks: [BitBoard; 64],
+    #[cfg(not(feature = "profile-weak-areas"))]
     values: [i32; 64],
+    #[cfg(feature = "profile-weak-areas")]
+    weak_balance: [i16; 64],
     all: [BitBoard; 2],
     #[cfg(all(
         feature = "available-force",
@@ -578,7 +592,10 @@ impl PositionInfo {
     fn with_pawns(b: &Board, pawn_facts: PawnFacts) -> Self {
         let mut info = Self {
             attacks: [BitBoard::EMPTY; 64],
+            #[cfg(not(feature = "profile-weak-areas"))]
             values: [0; 64],
+            #[cfg(feature = "profile-weak-areas")]
+            weak_balance: [0; 64],
             all: [BitBoard::EMPTY; 2],
             #[cfg(all(
                 feature = "available-force",
@@ -612,6 +629,16 @@ impl PositionInfo {
             radius_two(b.king(Color::Black)),
         ];
         let occupied = b.occupied();
+        #[cfg(feature = "profile-weak-areas")]
+        let weak_targets = ((info.isolated[0] | info.backward[0]) & !zones[0])
+            | ((info.isolated[1] | info.backward[1]) & !zones[1]);
+        #[cfg(feature = "profile-weak-areas")]
+        let single_area = if weak_targets.len() == 1 {
+            let p = weak_targets.into_iter().next().unwrap();
+            Some(get_king_moves(p) | p.bitboard())
+        } else {
+            None
+        };
         for c in [Color::White, Color::Black] {
             for piece in PIECES {
                 for s in b.colored_pieces(c, piece) {
@@ -625,15 +652,39 @@ impl PositionInfo {
                     };
                     info.attacks[s as usize] = a;
                     let value = SEIRAWAN_VALUES[piece as usize];
-                    #[cfg(feature = "profile-weak-fast")]
+                    #[cfg(all(feature = "profile-weak-fast", not(feature = "profile-weak-areas")))]
                     {
                         info.values[s as usize] = if c == Color::White { value } else { -value };
                     }
-                    #[cfg(not(feature = "profile-weak-fast"))]
+                    #[cfg(all(
+                        not(feature = "profile-weak-fast"),
+                        not(feature = "profile-weak-areas")
+                    ))]
                     {
                         info.values[s as usize] = value;
                     }
                     let reach = a | s.bitboard();
+                    #[cfg(feature = "profile-weak-areas")]
+                    if value != 0 && !weak_targets.is_empty() {
+                        let affected = if let Some(area) = single_area {
+                            if (reach & area).is_empty() {
+                                BitBoard::EMPTY
+                            } else {
+                                weak_targets
+                            }
+                        } else {
+                            king_dilate(reach) & weak_targets
+                        };
+                        // A legal side has at most 16 pieces, each worth <=900.
+                        let signed = if c == Color::White {
+                            value as i16
+                        } else {
+                            -(value as i16)
+                        };
+                        for p in affected {
+                            info.weak_balance[p as usize] += signed;
+                        }
+                    }
                     let usable = space_reach(b, c, info.pinned[c as usize], s, a);
                     #[cfg(feature = "profile-static-space")]
                     let space = if matches!(piece, Piece::Pawn | Piece::Knight | Piece::King)
@@ -752,7 +803,10 @@ fn radius_two(s: Square) -> BitBoard {
     RADIUS_TWO[s as usize]
 }
 /// Count each participant once, not once per square.
-#[cfg(not(feature = "profile-weak-fast"))]
+#[cfg(all(
+    not(feature = "profile-weak-fast"),
+    not(feature = "profile-weak-areas")
+))]
 fn local_force(b: &Board, info: &PositionInfo, c: Color, area: BitBoard) -> i32 {
     let mut value = 0;
     for s in b.colors(c) & !b.colored_pieces(c, Piece::King) {
@@ -774,7 +828,10 @@ fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
 }
 /// A second local-force application: a structural target outside the king
 /// sector. Score only the strongest reachable weakness, not a sum over pawns.
-#[cfg(not(feature = "profile-weak-fast"))]
+#[cfg(all(
+    not(feature = "profile-weak-fast"),
+    not(feature = "profile-weak-areas")
+))]
 fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     let enemy = (!c) as usize;
     let king_area = radius_two(b.king(!c));
@@ -792,7 +849,7 @@ fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
         .unwrap_or(0)
 }
 
-#[cfg(feature = "profile-weak-fast")]
+#[cfg(all(feature = "profile-weak-fast", not(feature = "profile-weak-areas")))]
 fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     let enemy = (!c) as usize;
     let candidates = (info.isolated[enemy] | info.backward[enemy]) & !radius_two(b.king(!c));
@@ -808,6 +865,27 @@ fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
             let reach = info.attacks[s as usize] | s.bitboard();
             balance += info.values[s as usize] * (!(reach & area).is_empty()) as i32;
         }
+        let advantage = if c == Color::White { balance } else { -balance };
+        let score = (advantage.max(0) / 30).min(25);
+        if score == 25 {
+            return 25;
+        }
+        best = best.max(score);
+    }
+    best
+}
+
+#[cfg(feature = "profile-weak-areas")]
+fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let enemy = (!c) as usize;
+    let candidates = (info.isolated[enemy] | info.backward[enemy]) & !radius_two(b.king(!c));
+    let mut best = 0;
+    for p in candidates {
+        let area = get_king_moves(p) | p.bitboard();
+        if (info.all[c as usize] & area).is_empty() {
+            continue;
+        }
+        let balance = info.weak_balance[p as usize] as i32;
         let advantage = if c == Color::White { balance } else { -balance };
         let score = (advantage.max(0) / 30).min(25);
         if score == 25 {
@@ -1832,6 +1910,42 @@ mod source_tests {
         assert!(n > 5000 && checked > 100);
     }
 
+    #[cfg(feature = "profile-weak-areas")]
+    #[test]
+    fn shared_weak_areas_match_independent_piece_scans() {
+        for line in include_str!("../tests/local-force-reserves-children.tsv").lines() {
+            let b: Board = line.split_once('\t').unwrap().0.parse().unwrap();
+            let info = PositionInfo::new(&b);
+            for c in [Color::White, Color::Black] {
+                let enemy = (!c) as usize;
+                let targets =
+                    (info.isolated[enemy] | info.backward[enemy]) & !radius_two(b.king(!c));
+                let mut best = 0;
+                for p in targets {
+                    let area = get_king_moves(p) | p.bitboard();
+                    let mut advantage = 0;
+                    for color in [c, !c] {
+                        for s in b.colors(color) & !b.pieces(Piece::King) {
+                            if !((info.attacks[s as usize] | s.bitboard()) & area).is_empty() {
+                                let v = SEIRAWAN_VALUES[b.piece_on(s).unwrap() as usize];
+                                advantage += if color == c { v } else { -v };
+                            }
+                        }
+                    }
+                    let abs_balance = if c == Color::White {
+                        advantage
+                    } else {
+                        -advantage
+                    };
+                    assert_eq!(info.weak_balance[p as usize] as i32, abs_balance, "{b} {p}");
+                    if !(info.all[c as usize] & area).is_empty() {
+                        best = best.max((advantage.max(0) / 30).min(25));
+                    }
+                }
+                assert_eq!(weak_target_force(&b, &info, c), best, "{b}");
+            }
+        }
+    }
     #[cfg(feature = "profile-static-space")]
     #[test]
     fn static_space_table_agrees_with_geometry() {
