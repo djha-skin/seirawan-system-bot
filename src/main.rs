@@ -427,7 +427,7 @@ fn main() {
                 ));
                 emit("option name MaxTimeMs type spin default 60000 min 20 max 60000");
                 emit("option name AdaptiveTime type check default false");
-                emit("option name ClockPolicy type combo default legacy var legacy var current var surplus15 var surplus12 var surplus10");
+                emit("option name ClockPolicy type combo default surplus15 var legacy var current var surplus15 var surplus12 var surplus10");
                 emit("option name InitialTimeMs type spin default -1 min -1 max 86400000");
                 emit("option name IncrementMs type spin default -1 min -1 max 3600000");
                 emit("uciok");

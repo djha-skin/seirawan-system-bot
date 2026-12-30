@@ -1113,7 +1113,7 @@ without changing fixed-depth scores, choices, PVs or node counts relative
 to the unoptimized reserve-Force logic. The expanded opening repertoire
 is preserved and still defaults off.
 
-The optional UCI `ClockPolicy` setting offers `legacy`, `current`,
+The UCI `ClockPolicy` setting defaults to `surplus15` and offers `legacy`, `current`,
 `surplus15`, `surplus12`, and `surplus10`. These affect the search
 controller only, never the evaluator's board-tempi Time principle.
 The alternative geometric policies recompute from the current clock,

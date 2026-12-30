@@ -36,9 +36,9 @@ pub fn clock_budget_ms(
 /// are deliberately independent of the clock opponent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ClockPolicy {
-    #[default]
     Legacy,
     Current,
+    #[default]
     Surplus15,
     Surplus12,
     Surplus10,
