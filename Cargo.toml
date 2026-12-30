@@ -35,6 +35,8 @@ local-force-reserves = ["available-force"]
 profile-compact-memo = ["fast-eval-cache-experiment"]
 profile-grouped-moves = ["staged-children-experiment"]
 profile-packed-order = []
+profile-material-facts = []
+profile-weak-fast = []
 
 [dependencies]
 cozy-chess = "=0.3.4"

@@ -473,6 +473,46 @@ fn space_reach(b: &Board, c: Color, pinned: BitBoard, s: Square, a: BitBoard) ->
     }
 }
 
+/// The exact material and phase counts share the same four nonking
+/// population counts per side. Cache them only for this evaluator call.
+#[cfg(feature = "profile-material-facts")]
+#[derive(Clone, Copy)]
+struct MaterialFacts {
+    material: [i32; 2],
+    phase: [i32; 2],
+    total: i32,
+    blend: i32,
+}
+#[cfg(feature = "profile-material-facts")]
+impl MaterialFacts {
+    #[inline]
+    fn new(b: &Board) -> Self {
+        let mut material = [0; 2];
+        let mut phase = [0; 2];
+        let mut raw = [0; 2];
+        for c in [Color::White, Color::Black] {
+            let i = c as usize;
+            let own = b.colors(c);
+            let p = pop(own & b.pieces(Piece::Pawn));
+            let minor = pop(own & (b.pieces(Piece::Knight) | b.pieces(Piece::Bishop)));
+            let r = pop(own & b.pieces(Piece::Rook));
+            let q = pop(own & b.pieces(Piece::Queen));
+            material[i] = 100 * p + 300 * minor + 500 * r + 900 * q;
+            raw[i] = minor + 2 * r + 4 * q;
+            phase[i] = raw[i].min(12);
+        }
+        Self {
+            material,
+            phase,
+            total: phase[0] + phase[1],
+            blend: if b.pieces(Piece::Queen).is_empty() {
+                (12 - raw[0] - raw[1]).clamp(0, 6)
+            } else {
+                0
+            },
+        }
+    }
+}
 struct PositionInfo {
     attacks: [BitBoard; 64],
     values: [i32; 64],
@@ -488,6 +528,8 @@ struct PositionInfo {
     isolated: [BitBoard; 2],
     backward: [BitBoard; 2],
     pawn_facts: PawnFacts,
+    #[cfg(feature = "profile-material-facts")]
+    material_facts: MaterialFacts,
 }
 impl PositionInfo {
     fn new(b: &Board) -> Self {
@@ -512,6 +554,8 @@ impl PositionInfo {
             isolated: pawn_facts.isolated,
             backward: pawn_facts.backward,
             pawn_facts,
+            #[cfg(feature = "profile-material-facts")]
+            material_facts: MaterialFacts::new(b),
         };
         let zones = [
             radius_two(b.king(Color::White)),
@@ -531,7 +575,14 @@ impl PositionInfo {
                     };
                     info.attacks[s as usize] = a;
                     let value = SEIRAWAN_VALUES[piece as usize];
-                    info.values[s as usize] = value;
+                    #[cfg(feature = "profile-weak-fast")]
+                    {
+                        info.values[s as usize] = if c == Color::White { value } else { -value };
+                    }
+                    #[cfg(not(feature = "profile-weak-fast"))]
+                    {
+                        info.values[s as usize] = value;
+                    }
                     let reach = a | s.bitboard();
                     let usable = space_reach(b, c, info.pinned[c as usize], s, a);
                     info.space[c as usize] += pop(usable & enemy_half(c));
@@ -551,6 +602,54 @@ impl PositionInfo {
             }
         }
         info
+    }
+    #[inline]
+    fn material(&self, b: &Board, c: Color) -> i32 {
+        #[cfg(feature = "profile-material-facts")]
+        {
+            let _ = b;
+            self.material_facts.material[c as usize]
+        }
+        #[cfg(not(feature = "profile-material-facts"))]
+        {
+            seirawan_material(b, c)
+        }
+    }
+    #[inline]
+    fn phase(&self, b: &Board, c: Color) -> i32 {
+        #[cfg(feature = "profile-material-facts")]
+        {
+            let _ = b;
+            self.material_facts.phase[c as usize]
+        }
+        #[cfg(not(feature = "profile-material-facts"))]
+        {
+            phase_of(b, c)
+        }
+    }
+    #[inline]
+    fn total_phase(&self, b: &Board) -> i32 {
+        #[cfg(feature = "profile-material-facts")]
+        {
+            let _ = b;
+            self.material_facts.total
+        }
+        #[cfg(not(feature = "profile-material-facts"))]
+        {
+            phase_of(b, Color::White) + phase_of(b, Color::Black)
+        }
+    }
+    #[inline]
+    fn blend(&self, b: &Board) -> i32 {
+        #[cfg(feature = "profile-material-facts")]
+        {
+            let _ = b;
+            self.material_facts.blend
+        }
+        #[cfg(not(feature = "profile-material-facts"))]
+        {
+            queenless_king_blend(b)
+        }
     }
     fn raw_space(&self, _b: &Board, c: Color) -> i32 {
         self.space[c as usize]
@@ -583,6 +682,7 @@ fn radius_two(s: Square) -> BitBoard {
     RADIUS_TWO[s as usize]
 }
 /// Count each participant once, not once per square.
+#[cfg(not(feature = "profile-weak-fast"))]
 fn local_force(b: &Board, info: &PositionInfo, c: Color, area: BitBoard) -> i32 {
     let mut value = 0;
     for s in b.colors(c) & !b.colored_pieces(c, Piece::King) {
@@ -592,7 +692,7 @@ fn local_force(b: &Board, info: &PositionInfo, c: Color, area: BitBoard) -> i32 
     value
 }
 fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
-    let phase = phase_of(b, c);
+    let phase = info.phase(b, c);
     if phase == 0 {
         return 0;
     }
@@ -604,6 +704,7 @@ fn king_sector_advantage(b: &Board, info: &PositionInfo, c: Color) -> i32 {
 }
 /// A second local-force application: a structural target outside the king
 /// sector. Score only the strongest reachable weakness, not a sum over pawns.
+#[cfg(not(feature = "profile-weak-fast"))]
 fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
     let enemy = (!c) as usize;
     let king_area = radius_two(b.king(!c));
@@ -619,6 +720,32 @@ fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
         })
         .max()
         .unwrap_or(0)
+}
+
+#[cfg(feature = "profile-weak-fast")]
+fn weak_target_force(b: &Board, info: &PositionInfo, c: Color) -> i32 {
+    let enemy = (!c) as usize;
+    let candidates = (info.isolated[enemy] | info.backward[enemy]) & !radius_two(b.king(!c));
+    let pieces = b.occupied() & !b.pieces(Piece::King);
+    let mut best = 0;
+    for p in candidates {
+        let area = get_king_moves(p) | p.bitboard();
+        if (info.all[c as usize] & area).is_empty() {
+            continue;
+        }
+        let mut balance = 0;
+        for s in pieces {
+            let reach = info.attacks[s as usize] | s.bitboard();
+            balance += info.values[s as usize] * (!(reach & area).is_empty()) as i32;
+        }
+        let advantage = if c == Color::White { balance } else { -balance };
+        let score = (advantage.max(0) / 30).min(25);
+        if score == 25 {
+            return 25;
+        }
+        best = best.max(score);
+    }
+    best
 }
 
 fn central_locks(b: &Board) -> i32 {
@@ -795,7 +922,10 @@ fn backward_pawn_attacks(b: &Board, pawn_attacks: &[BitBoard; 2], c: Color, s: S
 }
 #[cfg(any(test, not(feature = "bitboard-eval-experiment")))]
 fn pawn_wing_majority_original(b: &Board, c: Color) -> i32 {
-    let scale = 12 - phase_of(b, !c);
+    pawn_wing_majority_original_scaled(b, c, 12 - phase_of(b, !c))
+}
+#[cfg(any(test, not(feature = "bitboard-eval-experiment")))]
+fn pawn_wing_majority_original_scaled(b: &Board, c: Color, scale: i32) -> i32 {
     if scale == 0 {
         return 0;
     }
@@ -841,7 +971,10 @@ fn shift_forward(bits: BitBoard, c: Color) -> BitBoard {
 }
 #[cfg(any(test, feature = "bitboard-eval-experiment"))]
 fn pawn_wing_majority_fast(b: &Board, c: Color) -> i32 {
-    let scale = 12 - phase_of(b, !c);
+    pawn_wing_majority_fast_scaled(b, c, 12 - phase_of(b, !c))
+}
+#[cfg(any(test, feature = "bitboard-eval-experiment"))]
+fn pawn_wing_majority_fast_scaled(b: &Board, c: Color, scale: i32) -> i32 {
     if scale == 0 {
         return 0;
     }
@@ -860,14 +993,14 @@ fn pawn_wing_majority_fast(b: &Board, c: Color) -> i32 {
     }
     score * scale / 12
 }
-fn pawn_wing_majority(b: &Board, c: Color) -> i32 {
+fn pawn_wing_majority(b: &Board, c: Color, scale: i32) -> i32 {
     #[cfg(feature = "bitboard-eval-experiment")]
     {
-        pawn_wing_majority_fast(b, c)
+        pawn_wing_majority_fast_scaled(b, c, scale)
     }
     #[cfg(not(feature = "bitboard-eval-experiment"))]
     {
-        pawn_wing_majority_original(b, c)
+        pawn_wing_majority_original_scaled(b, c, scale)
     }
 }
 fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, _passers: BitBoard) -> i32 {
@@ -891,7 +1024,7 @@ fn refined_pawns(b: &Board, info: &PositionInfo, c: Color, _passers: BitBoard) -
             s -= (10 + 3 * a * a) / 2;
         }
     }
-    s + pawn_wing_majority(b, c)
+    s + pawn_wing_majority(b, c, 12 - info.phase(b, !c))
 }
 
 fn distance(a: Square, b: Square) -> i32 {
@@ -980,7 +1113,10 @@ fn forward_reward(k: Square, pawns: BitBoard, c: Color, base: i32, step: i32) ->
 /// its shortest path, so the bonus is only given when even that king cannot
 /// reach any square of the pawn's clear path in time.
 fn free_pawn_race(b: &Board, c: Color, passers: BitBoard) -> i32 {
-    if phase_of(b, c) + phase_of(b, !c) != 0 {
+    free_pawn_race_scaled(b, c, passers, phase_of(b, c) + phase_of(b, !c))
+}
+fn free_pawn_race_scaled(b: &Board, c: Color, passers: BitBoard, total_phase: i32) -> i32 {
+    if total_phase != 0 {
         return 0;
     }
     let king = b.king(!c);
@@ -1016,8 +1152,15 @@ fn free_pawn_race(b: &Board, c: Color, passers: BitBoard) -> i32 {
     0
 }
 
-fn endgame_king(b: &Board, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
-    let scale = 12 - phase_of(b, !c);
+fn endgame_king(
+    b: &Board,
+    c: Color,
+    own: BitBoard,
+    enemy: BitBoard,
+    phase: i32,
+    total_phase: i32,
+) -> i32 {
+    let scale = 12 - phase;
     if scale == 0 {
         return 0;
     }
@@ -1030,7 +1173,7 @@ fn endgame_king(b: &Board, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
     let blockade = forward_reward(k, enemy, !c, 10, 2);
     // Direct opposition matters in pawn endings, but is not a guaranteed win.
     let other = b.king(!c);
-    let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
+    let opposition = if total_phase == 0
         && !own.is_empty()
         && (k.file() == other.file() || k.rank() == other.rank())
         && distance(k, other) == 2
@@ -1081,7 +1224,7 @@ fn queenless_king(
         4,
     );
     let other = b.king(!c);
-    let opposition = if phase_of(b, c) + phase_of(b, !c) == 0
+    let opposition = if info.total_phase(b) == 0
         && !own.is_empty()
         && (k.file() == other.file() || k.rank() == other.rank())
         && distance(k, other) == 2
@@ -1104,9 +1247,9 @@ fn queenless_king(
     active + escort.max(blockade).max(defend) + opposition - exposure
 }
 fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy: BitBoard) -> i32 {
-    let phase = phase_of(b, !c);
-    let shelter = king_shelter(b, c);
-    let blend = queenless_king_blend(b);
+    let phase = info.phase(b, !c);
+    let shelter = if phase == 0 { 0 } else { king_shelter(b, c) };
+    let blend = info.blend(b);
     if blend == 6 {
         return queenless_king(b, info, c, own, enemy, shelter, phase);
     }
@@ -1114,7 +1257,7 @@ fn king_position(b: &Board, info: &PositionInfo, c: Color, own: BitBoard, enemy:
     let danger = pop(info.all[(!c) as usize] & zone);
     // Preserve original middlegame shelter/exposure outside the taper.
     let exposure = (shelter + (shelter * danger / 12).min(40)) * phase / 12;
-    let old = endgame_king(b, c, own, enemy) - exposure;
+    let old = endgame_king(b, c, own, enemy, phase, info.total_phase(b)) - exposure;
     if blend == 0 {
         old
     } else {
@@ -1512,10 +1655,10 @@ pub fn seirawan_terms(b: &Board, c: Color) -> Terms {
 }
 fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Terms {
     let info = PositionInfo::with_pawns(b, pawn_facts);
-    let own = seirawan_material(b, c);
-    let enemy = seirawan_material(b, !c);
+    let own = info.material(b, c);
+    let enemy = info.material(b, !c);
     let delta = own - enemy;
-    let phase = phase_of(b, c) + phase_of(b, !c);
+    let phase = info.total_phase(b);
     let space = info.raw_space(b, c);
     let other_space = info.raw_space(b, !c);
     let passers = pawn_facts.passers[c as usize];
@@ -1536,8 +1679,8 @@ fn seirawan_terms_with_pawns(b: &Board, c: Color, pawn_facts: PawnFacts) -> Term
             5 * (effective_development(b, &info, c) - effective_development(b, &info, !c)) * phase,
             24,
         ) + initiative
-            + free_pawn_race(b, c, passers)
-            - free_pawn_race(b, !c, other_passers),
+            + free_pawn_race_scaled(b, c, passers, phase)
+            - free_pawn_race_scaled(b, !c, other_passers, phase),
         space: round_ratio(100 * (space - other_space), space + other_space + 12)
             + rook_file_activity(b, &info, c)
             - rook_file_activity(b, &info, !c),
@@ -1604,6 +1747,23 @@ mod source_tests {
         assert!(n > 5000 && checked > 100);
     }
 
+    #[cfg(feature = "profile-material-facts")]
+    #[test]
+    fn cached_material_facts_are_exact() {
+        for row in include_str!("../tests/local-force-reserves-children.tsv").lines() {
+            let b: Board = row.split_once('\t').unwrap().0.parse().unwrap();
+            let facts = MaterialFacts::new(&b);
+            for c in [Color::White, Color::Black] {
+                assert_eq!(facts.material[c as usize], seirawan_material(&b, c));
+                assert_eq!(facts.phase[c as usize], phase_of(&b, c));
+            }
+            assert_eq!(
+                facts.total,
+                phase_of(&b, Color::White) + phase_of(&b, Color::Black)
+            );
+            assert_eq!(facts.blend, queenless_king_blend(&b));
+        }
+    }
     #[cfg(feature = "local-force-reserves")]
     #[test]
     fn reserve_force_matches_independent_static_children() {

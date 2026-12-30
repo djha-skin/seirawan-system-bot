@@ -1,0 +1,90 @@
+[
+  {
+    "name": "combined",
+    "rep": 0,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 25.196852409892017,
+    "total_wall": 25.610921616025735,
+    "child_cpu": 25.462147000000016,
+    "sha256": "04c943e7406ecc3550a8ba8e1f869a41ef01990b530f25e4549908830e8e1062"
+  },
+  {
+    "name": "baseline",
+    "rep": 0,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 23.849675407953328,
+    "total_wall": 24.24217815999873,
+    "child_cpu": 24.06078599999998,
+    "sha256": "263b95796876ea8b4a461f52619fc080821704e1a1855739b3e4048414740ec6"
+  },
+  {
+    "name": "weak",
+    "rep": 0,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 22.082150183909107,
+    "total_wall": 22.416511186020216,
+    "child_cpu": 22.296561999999994,
+    "sha256": "7081e9e78640ed1afe8fa598258b4308ddcc1560a56e0be4f91e97b914ba4f7c"
+  },
+  {
+    "name": "material",
+    "rep": 0,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 20.338040095055476,
+    "total_wall": 20.714375313022174,
+    "child_cpu": 20.556420000000003,
+    "sha256": "a7917c85b349aa98e329edb2942729d949e20c7e270980cffe5a90e2c9bcd987"
+  },
+  {
+    "name": "weak",
+    "rep": 1,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 21.521689422021154,
+    "total_wall": 21.842101471993374,
+    "child_cpu": 21.721761000000015,
+    "sha256": "7081e9e78640ed1afe8fa598258b4308ddcc1560a56e0be4f91e97b914ba4f7c"
+  },
+  {
+    "name": "material",
+    "rep": 1,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 20.80594967599609,
+    "total_wall": 21.129372347990284,
+    "child_cpu": 21.018148999999994,
+    "sha256": "a7917c85b349aa98e329edb2942729d949e20c7e270980cffe5a90e2c9bcd987"
+  },
+  {
+    "name": "combined",
+    "rep": 1,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 19.56761038894183,
+    "total_wall": 19.857567161001498,
+    "child_cpu": 19.738786000000005,
+    "sha256": "04c943e7406ecc3550a8ba8e1f869a41ef01990b530f25e4549908830e8e1062"
+  },
+  {
+    "name": "baseline",
+    "rep": 1,
+    "roots": 24,
+    "parity": 24,
+    "nodes": 14050041,
+    "search_wall": 18.238887320971116,
+    "total_wall": 18.48866167900269,
+    "child_cpu": 18.370033000000035,
+    "sha256": "263b95796876ea8b4a461f52619fc080821704e1a1855739b3e4048414740ec6"
+  }
+]
